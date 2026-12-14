@@ -14,3 +14,4 @@ coverage/
 *.pfx
 dist/server/
 dist/.openai/
+.local/

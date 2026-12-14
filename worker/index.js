@@ -1,7 +1,8 @@
+import {handleApi} from './api.js';
 // This server serves a fixed asset list only; it has no write API or session store.
 export function createHandler(assets, securityHeaders){
  return {
-  async fetch(request){
+  async fetch(request,env={}){
    const headers=new Headers(securityHeaders);
    headers.set('Cache-Control','no-store');
    let url;
@@ -9,6 +10,7 @@ export function createHandler(assets, securityHeaders){
    if(url.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname)){
     url.protocol='https:';headers.set('Location',url.href);return new Response(null,{status:308,headers});
    }
+   if(url.pathname.startsWith('/api/'))return handleApi(request,env,headers);
    if(!['GET','HEAD'].includes(request.method)){
     headers.set('Allow','GET, HEAD');return new Response(request.method==='HEAD'?null:'Method not allowed',{status:405,headers});
    }

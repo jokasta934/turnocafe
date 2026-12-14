@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "npm run build && node scripts/dev-server.mjs",
-    "check": "node --check dist/app.js && node --check dist/dom.js && node --check worker/index.js && node --test tests/*.test.js",
+    "check": "node --check dist/app.js && node --check dist/dom.js && node --check worker/index.js && node --check worker/api.js && node --test tests/*.test.js",
     "security": "node scripts/security-check.mjs --history",
     "build": "node scripts/build-worker.mjs"
   },

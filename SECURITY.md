@@ -1,53 +1,32 @@
-# Seguridad de Turno Café
+# Seguridad del panel del dueño
 
-## Alcance actual
+## Identidad y autorización
 
-Este es un prototipo privado con una capa de servidor que solo sirve archivos. Los pedidos se guardan exclusivamente en el navegador. El servidor rechaza métodos distintos de GET y HEAD con 405 y solo permite rutas explícitas. No hay API de pedidos, base de datos de servidor, formularios de contacto públicos, cuentas propias, contraseñas propias ni cookies creadas por la aplicación. La autenticación y sus cookies pertenecen al proveedor de alojamiento y se mantienen bajo su control. Un repositorio público no vuelve público el sitio privado ni los pedidos guardados en un navegador.
+La publicación permanece privada. El proveedor de alojamiento verifica la identidad y entrega los encabezados de usuario al Worker. La API exige identificador y correo autenticados; un token de acceso de servicio sin identidad de usuario no permite consultar ni escribir pedidos. No hay contraseñas propias ni registro público.
 
-## Controles aplicados
+Cada consulta y actualización usa el negocio asociado al identificador autenticado, nunca un negocio indicado por el navegador. La base vincula un negocio por dueño. Autorizar un comprador en el proveedor de acceso debe hacerse después de verificar que tiene derecho al servicio; este panel no implementa cobros ni suscripciones. No abrir la aplicación a usuarios anónimos ni confiar en encabezados enviados directamente por visitantes en un alojamiento distinto.
 
-- Los datos variables se muestran mediante elementos DOM y `textContent`. No se interpretan nombres, instrucciones, dictados o registros guardados como HTML.
-- La política CSP en el documento limita scripts y estilos al mismo origen, bloquea código en línea, evaluación dinámica, objetos incrustados, conexiones de JavaScript y envíos de formularios de red. Las fuentes son locales al sistema: no se descargan recursos de terceros.
-- `dist/_headers` define CSP, protección contra incrustación en marcos, HSTS, `nosniff`, política de referente y restricciones de funciones. El servidor los añade explícitamente a las respuestas de archivos, errores y métodos rechazados; su presencia se comprueba también tras publicar. La CSP del documento funciona como protección adicional.
-- Los registros se validan antes de cargar, guardar o recibir cambios de otra pestaña: tipos, tamaños, servicios permitidos, identificadores únicos, fechas, estados, peso y gramajes. Se rechazan claves de prototipo, registros duplicados y almacenamiento malformado o excesivo. Capacidad local: 2000 pedidos y 3 MB de JSON.
-- La confirmación impide guardados reentrantes; una edición abierta no sobrescribe silenciosamente un cambio recibido desde otra pestaña. El almacenamiento local no proporciona transacciones entre dispositivos.
-- Las exportaciones CSV neutralizan celdas que comienzan con operadores de fórmulas, incluso precedidos de espacios o saltos.
-- No se incluyen claves de API en el cliente. Archivos de entorno, claves privadas y configuración local del alojamiento están excluidos del repositorio público. El control automatizado revisa formatos de secretos conocidos en archivos y en el historial Git; no detecta todos los formatos posibles.
-- No hay paquetes de aplicación de terceros. El lockfile hace reproducible la instalación. CI usa Node.js 24 LTS, acciones fijadas por SHA, permisos de solo lectura, pruebas, búsqueda de secretos y auditoría npm. Dependabot propone revisiones de paquetes y acciones semanalmente.
+## Escrituras y datos
 
-## Comprobaciones locales
+- Consultas SQL parametrizadas y migraciones schema-only. Ninguna petición crea o altera tablas.
+- Validación de servicios, peso, gramajes, fechas, tamaño y tipos en servidor. JSON limitado a 16 KB por escritura y 2000 pedidos por negocio en esta etapa.
+- Escrituras con JSON, Origin del mismo sitio y comprobación Sec-Fetch-Site; no se habilita CORS para otros sitios.
+- Límite persistente de 180 solicitudes por minuto y dueño, incluyendo consultas. Respuestas 429 con Retry-After. La protección perimetral del proveedor sigue siendo necesaria ante ataques de red.
+- Identificadores de operación evitan duplicados; el número de pedido lo asigna el servidor en una transacción. Versiones impiden que dos equipos sobrescriban un pedido sin advertirlo.
+- Pedidos reales en D1, sin guardado automático de pedidos nuevos en localStorage. Los registros anteriores se conservan para exportarlos; no se importan sin intervención del dueño.
 
-```sh
-npm ci --ignore-scripts
-npm run check
-npm run security
-npm audit --audit-level=low
-```
+## Navegador y transporte
 
-Las pruebas no constituyen una certificación de ausencia de vulnerabilidades. Antes de un lanzamiento de producción con varios usuarios debe hacerse una revisión independiente del sistema completo.
+Los datos variables se convierten en nodos de texto. La CSP permite scripts, estilos y llamadas API solo del mismo sitio; bloquea código en línea, evaluación dinámica, objetos incrustados y envíos HTML. El servidor añade CSP, frame-ancestors, X-Frame-Options, HSTS, nosniff, Permissions-Policy, no-referrer y no-store también a respuestas de error. HTTPS obligatorio fuera de loopback. Solo se sirven archivos explícitos, no archivos de entorno ni configuración privada.
 
-## HTTPS, contraseñas y sesiones
+La aplicación no crea cookies de producción: las sesiones y sus cookies son responsabilidad del proveedor de identidad. Si se incorporan contraseñas propias deberá emplearse un proveedor adecuado o hash adaptativo con sal, como Argon2id, con sesiones verificadas, revocables y protegidas en servidor. No almacenar claves de API ni tokens de sesión en el cliente.
 
-El dominio publicado usa HTTPS y un certificado cuya cadena se verificó con la biblioteca TLS del sistema. La renovación del certificado es responsabilidad del alojamiento. La aplicación no gestiona certificados, contraseñas ni cookies de autenticación propias, por lo que no puede auditar internamente cómo el proveedor guarda contraseñas. La cookie de protección del proveedor observada tenía `Secure`, `HttpOnly` y `SameSite`; esto no equivale a una auditoría de todas sus cookies de sesión.
+## Vista local
 
-Si en el futuro se incorporan contraseñas propias, se debe usar un proveedor de identidad adecuado o un hash adaptativo con sal, como Argon2id; no cifrado reversible ni claves incorporadas en el navegador. Las sesiones deben validarse y revocarse en servidor, con expiración, rotación y cookies `Secure`, `HttpOnly` y `SameSite` acordes al flujo. Evitar tokens de sesión en localStorage.
+El servidor de desarrollo está limitado a 127.0.0.1. El botón de acceso local existe solo en ese servidor, usa un token aleatorio en memoria y una cookie HttpOnly/SameSite=Strict sobre loopback. Los encabezados de identidad recibidos se eliminan antes de asignar el usuario local. El Worker publicado no contiene esa ruta de acceso. No exponer este servidor de desarrollo a internet. SQLite local persiste en `.local/`, fuera de Git.
 
-## Antes de conectar dispositivos o abrir una API
+## Comprobaciones
 
-La versión actual no tiene un punto de envío público al que hacer spam. Las validaciones del navegador y el bloqueo de doble confirmación no sustituyen controles de servidor. Antes de añadir escritura remota se requieren:
+No se usan paquetes de aplicación de terceros. CI utiliza Node.js 24, acciones fijadas por SHA y permisos de lectura. Ejecuta pruebas, auditoría de dependencias, revisión de operaciones DOM y patrones de secretos conocidos en archivos e historial. Dependabot propone actualizaciones de acciones y paquetes. El scanner no detecta todos los formatos posibles y las pruebas no certifican ausencia total de vulnerabilidades.
 
-- Autenticación y autorización en cada operación, roles por trabajador y aislamiento de datos.
-- Validación de esquema y límites de cuerpo en servidor, consultas parametrizadas, control de frecuencia por cuenta y dispositivo e idempotencia de pedidos. Activar desafíos antiautomatización si el riesgo lo justifica.
-- Protección CSRF y comprobación del origen si se usan cookies, CORS restringido y rutas con métodos explícitos.
-- Secretos en el entorno del servidor, nunca en JavaScript público. Registro de auditoría sin contraseñas, tokens ni datos sensibles innecesarios.
-- Respaldos, recuperación, política de conservación y revisión de amenazas, incluidas pruebas de concurrencia y abuso.
-
-## Datos y dispositivos compartidos
-
-localStorage no cifra los pedidos ni protege frente a personas con acceso al mismo perfil del navegador o al equipo. No almacenar contraseñas, documentos de identidad ni información sensible en este cuaderno. Conservar el cuaderno de papel y respaldos exportados durante la prueba. La voz puede procesarse en el servicio de reconocimiento del navegador y requiere permiso explícito del usuario.
-
-## Referencias
-
-- [OWASP: prevención de XSS](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
-- [OWASP: almacenamiento de contraseñas](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-- [Cloudflare: encabezados de recursos estáticos](https://developers.cloudflare.com/workers/static-assets/headers/)
+Mantener copias y una política de recuperación del negocio antes de un uso de producción. La prueba actual no implementa restauración administrativa, retención configurable, auditoría de acciones completa, emparejamiento de equipos ni impresión. El dictado puede usar el servicio de voz del navegador y requiere permiso del usuario.

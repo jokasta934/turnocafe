@@ -1,12 +1,20 @@
-# Turno Café
+# Turno Café · Panel del dueño
 
-Cuaderno digital para organizar trabajos de tostaduría: recepción del café, instrucciones de cada cliente, servicios, empaque y retiro.
+Aplicación web para administrar trabajos de tostaduría. Incluye acceso del dueño, datos del negocio, pedidos, estados, historial y exportación. El [sitio publicado](https://turno-cafe-tostaduria.weedyyew.chatgpt.site) conserva acceso privado para la cuenta autorizada.
 
-Prototipo en desarrollo. [Abrir Turno Café](https://turno-cafe-tostaduria.weedyyew.chatgpt.site). El sitio mantiene acceso privado y requiere una cuenta autorizada; el código de este repositorio es público.
+## Funciones
 
-## Abrir localmente
+- Identidad gestionada por el alojamiento; cada dueño trabaja con un negocio separado.
+- Datos del negocio y datos que se utilizarán en los recibos.
+- Pedidos con peso recibido, varios servicios, tueste, molienda, tipo de funda y gramos personalizados.
+- Pendiente → listo para retirar → entregado. Historial, búsqueda, filtros y CSV.
+- Base central D1 en publicación. Autorización por negocio en todas las operaciones, validación en servidor, control de frecuencia, idempotencia y versiones contra sobrescrituras.
+- Ejemplos temporales separados de los datos reales.
+- Equipos: la interfaz explica los puntos de recepción, fábrica y televisor. Su vinculación y la impresión física corresponden a la siguiente etapa.
 
-Requisitos: Node.js 24 LTS para las pruebas.
+## Ejecutar localmente
+
+Requiere Node.js 24. No hay dependencias de terceros que instalar.
 
 ```sh
 git clone https://github.com/jokasta934/turnocafe.git
@@ -14,34 +22,27 @@ cd turnocafe
 npm run dev
 ```
 
-Desde esta carpeta, ejecutar `npm run dev` y abrir http://127.0.0.1:4178. No requiere instalar dependencias. `npm run check` valida sintaxis y lógica de estados y exportación.
+Abrir http://127.0.0.1:4178 y elegir **Entrar a la vista local**. Es una sesión de prueba exclusiva del servidor local, no un inicio de sesión de producción. El servidor solo escucha en `127.0.0.1`, elimina los encabezados de identidad que envíe el cliente y utiliza una cookie local HttpOnly y SameSite=Strict. La base de prueba se guarda en `.local/owner.sqlite`, excluida de Git. Los datos locales y publicados están separados.
 
-## Incluye
+En el sitio, el acceso se realiza con la cuenta autorizada por el proveedor del alojamiento; no existe registro público ni contraseñas propias. El acceso de pago deberá habilitarse mediante una política de autorización; esta versión no procesa suscripciones ni cobros.
 
-- Registro manual y dictado por la API de reconocimiento de voz del navegador, con revisión y confirmación obligatoria. El dictado se añade a instrucciones; cliente, peso, servicios, empaque y retiro se revisan en campos explícitos.
-- Número de pedido, peso total recibido obligatorio, selección de varios servicios, tipo de tueste, molienda, catálogo de fundas y gramos por funda (200, 250, 400 y 1000 g, o un peso personalizado), instrucciones y fecha/hora de retiro.
-- Pendiente → listo para retirar → entregado. Pesaje final, cálculo de precios y cobros se realizan fuera de este prototipo.
-- Búsqueda, filtros, edición, historial y exportación CSV de todos los registros.
-- Modo televisor adaptable, alertas visuales con la página abierta y actualización entre pestañas del mismo navegador/origen.
-- Pedidos de ejemplo separados de los datos reales; el ejemplo no se guarda.
+## Datos anteriores
 
-## Límites de la prueba
+Los pedidos del prototipo anterior permanecen en el almacenamiento del navegador. No se importan automáticamente al negocio central. Si existen registros anteriores legibles, Datos del negocio permite descargar su respaldo CSV. Los ejemplos nunca se envían al servidor.
 
-Los datos se guardan en localStorage. No hay servidor central, usuarios, sincronización entre dispositivos ni conexión a WhatsApp. No usar como único registro de producción: exportar respaldos y mantener el cuaderno durante la prueba. Las notificaciones no se ejecutan con la página cerrada. El reconocimiento de voz requiere navegador compatible, micrófono y posiblemente conexión al servicio de voz del navegador. Probar la precisión en la fábrica antes de escoger dispositivos. Aún no existe integración con botones físicos o auriculares.
+## Base de datos y publicación
 
-La siguiente fase requiere almacenamiento central con acceso por trabajador, identificación de dispositivos, recuperación ante desconexión y pruebas de voz con ruido real.
+`drizzle/0000_owner_dashboard.sql` contiene la migración inicial. El alojamiento aplica las migraciones y conecta el binding lógico D1 `DB`. La configuración local del sitio se conserva fuera del repositorio público. Para un despliegue propio debe configurarse un proveedor que verifique la identidad del dueño antes de confiar en los encabezados de identidad; no exponer el Worker detrás de un proxy que acepte dichos encabezados del visitante.
 
-## Estructura
+`npm run build` genera `dist/server/index.js`, un Worker autónomo con los recursos y la API. El resultado generado y los datos locales no se incluyen en Git. Las migraciones locales se aplican una sola vez al iniciar la base de prueba.
 
-- `dist/index.html`: pantallas y formulario de pedidos.
-- `dist/style.css`: diseño adaptable y modo televisor.
-- `dist/app.js`: interacción, dictado, guardado y flujo de trabajo.
-- `worker/index.js`: servidor de archivos permitidos, con encabezados de seguridad y métodos de solo lectura.
-- `dist/domain.js`: validación, estados y exportación CSV.
-- `tests/domain.test.js`: pruebas de datos y reglas del cuaderno.
+## Verificar
 
-Los registros que se introducen en el navegador no forman parte del repositorio. Los pedidos incluidos en el modo de ejemplo son ficticios.
+```sh
+npm run check
+npm run security
+npm run build
+npm audit --audit-level=low
+```
 
-## Seguridad
-
-Consulta [SECURITY.md](SECURITY.md) para los controles aplicados, sus límites y las comprobaciones antes de incorporar un servidor de pedidos. Ejecuta `npm run security` para revisar los patrones de secretos conocidos y el historial Git.
+Las pruebas incluyen separación entre dueños, rechazo de solicitudes sin sesión, CSRF, límites de cuerpo y frecuencia, validación, reintentos, versiones y estados. Consulta [SECURITY.md](SECURITY.md) para el alcance y los límites.
