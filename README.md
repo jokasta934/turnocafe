@@ -1,6 +1,6 @@
 # Turno Café · Panel del dueño
 
-Aplicación web para administrar trabajos de tostaduría. Incluye acceso del dueño, datos del negocio, pedidos, estados, historial y exportación. El [sitio publicado](https://turno-cafe-tostaduria.weedyyew.chatgpt.site) conserva acceso privado para la cuenta autorizada.
+Aplicación web para administrar trabajos de tostaduría. Incluye acceso del dueño, datos del negocio, pedidos, estados, historial y exportación. El [sitio publicado](https://turno-cafe-tostaduria.vasquezjokasta11.chatgpt.site) conserva acceso privado para la cuenta autorizada.
 
 ## Funciones
 
