@@ -1,5 +1,5 @@
 import {handleApi} from './api.js';
-// This server serves a fixed asset list only; it has no write API or session store.
+// Serves a fixed asset list and routes /api/* to the orders API; it keeps no session store.
 export function createHandler(assets, securityHeaders){
  return {
   async fetch(request,env={}){
