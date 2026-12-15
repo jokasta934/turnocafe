@@ -84,7 +84,7 @@ export async function handleApi(request,env,headers){
    const submitted=await body(request),input=orderData(submitted);
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(existing)return json({order:fromRow(existing)});
    if(submitted.pricing?.catalog&&(!validatePriceCatalog(submitted.pricing.catalog)||JSON.stringify(priceCatalog(submitted.pricing.catalog))!==JSON.stringify(priceCatalog(JSON.parse(business.price_catalog)))))throw fail(409,'Las tarifas cambiaron. Vuelve a revisar el pedido antes de guardar.');
-   await attachCustomer(env.DB,business.id,input);input.pricing={version:1,catalog:priceCatalog(JSON.parse(business.price_catalog))};
+   await attachCustomer(env.DB,business.id,input);input.pricing={version:2,basis:'trillado',catalog:priceCatalog(JSON.parse(business.price_catalog))};
    const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM tc_orders WHERE business_id=?').bind(business.id).first();if(count.count>=MAX_ORDERS)throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.');
    const now=new Date().toISOString(),id=crypto.randomUUID();
    await env.DB.batch([
@@ -97,7 +97,7 @@ export async function handleApi(request,env,headers){
   if(match&&request.method==='PUT'){
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
    const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
-   const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing=previousPricing??{version:1,catalog:priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
+   const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing={version:2,basis:'trillado',catalog:previousPricing?.catalog??priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
    if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
    const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.ready_at,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.delivered_at;

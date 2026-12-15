@@ -9,12 +9,12 @@ export function validatePriceCatalog(value){
 export function money(cents){return '$'+(cents/100).toFixed(2);}
 export function calculatePrice(order,catalog=defaultPriceCatalog){
  const rates=priceCatalog(catalog),items=[],pending=[];
- if(!Number.isFinite(order.weight)||order.weight<=0||!['lb','kg'].includes(order.weightUnit??'kg'))return {items,pending:['Falta el peso recibido válido'],subtotalCents:0,totalCents:null,billableLb:null};
- // One kilogram is exactly 0.45359237 international pounds inverted.
- const scale=1000000000n,weight=BigInt(Math.round(order.weight*Number(scale))),numerator=(order.weightUnit??'kg')==='lb'?weight:weight*100000000n,denominator=(order.weightUnit??'kg')==='lb'?scale:scale*45359237n;
- const billableLb=Number(numerator)/Number(denominator);
+ const registered=order.intake?.weights?.find(x=>x.stage==='Trillado')?.weightLb;
+ const billableLb=Number.isFinite(registered)&&registered>0&&registered<=100000?registered:null;
+ const denominator=1000000000n,numerator=billableLb===null?0n:BigInt(Math.round(billableLb*Number(denominator)));
+ if(billableLb===null)pending.push('Peso del café trillado (lb)');
  if(!order.services?.length)pending.push('Servicios solicitados');
- for(const service of order.services??[]){const rate=Object.hasOwn(rates.services,service)?rates.services[service]:null;if(rate===null||rate===undefined){pending.push('Tarifa de '+service);continue;}const cents=Number((numerator*BigInt(rate)+denominator/2n)/denominator);items.push({label:service,quantity:billableLb,unit:'lb recibidas',rateCents:rate,amountCents:cents});}
+ for(const service of order.services??[]){const rate=Object.hasOwn(rates.services,service)?rates.services[service]:null;if(rate===null||rate===undefined){pending.push('Tarifa de '+service);continue;}if(billableLb===null)continue;const cents=Number((numerator*BigInt(rate)+denominator/2n)/denominator);items.push({label:service,quantity:billableLb,unit:'lb de café trillado',rateCents:rate,amountCents:cents});}
  if((order.services??[]).includes('Empaquetar')){
   const p=order.packaging;
   if(p?.bagType==='Granel'){if(!(order.services??[]).includes('Granel'))pending.push('Tarifa de Granel');}
@@ -31,5 +31,5 @@ export function calculatePrice(order,catalog=defaultPriceCatalog){
 export function priceReceiptLines(order){
  if(!order.pricing)return ['Precio: pendiente de calcular'];
  const result=calculatePrice(order,order.pricing.catalog);
- return ['DESGLOSE DE PRECIO',...result.items.map(x=>`${x.label}: ${x.unit==='unidades'?x.quantity:x.quantity.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')} ${x.unit} x ${money(x.rateCents)} = ${money(x.amountCents)}`),result.totalCents===null?'Subtotal calculado: '+money(result.subtotalCents):'TOTAL: '+money(result.totalCents),...result.pending.map(x=>'Pendiente: '+x),'Base: peso recibido; no se descuenta la merma.','Importes en USD. No acredita pago.'];
+ return ['DESGLOSE DE PRECIO',...result.items.map(x=>`${x.label}: ${x.unit==='unidades'?x.quantity:x.quantity.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')} ${x.unit} x ${money(x.rateCents)} = ${money(x.amountCents)}`),result.totalCents===null?'Subtotal calculado: '+money(result.subtotalCents):'TOTAL: '+money(result.totalCents),...result.pending.map(x=>'Pendiente: '+x),'Base de cobro: peso del café trillado.','Importes en USD. No acredita pago.'];
 }

@@ -4,10 +4,10 @@ import {calculatePrice,priceCatalog,validatePriceCatalog} from '../dist/pricing.
 import {validateWork,receiptLines,toCSV} from '../dist/domain.js';
 import {handleApi} from '../worker/api.js';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
-const job={client:'Precio de prueba',weight:10,weightUnit:'lb',services:['Tostar','Moler','Empaquetar'],packaging:{bagType:'Transparente de libra',gramsPerBag:200,presentation:'',actualBagCount:20},instructions:'',due:'2026-12-20T17:00'};
-test('procesos por peso de entrada y fundas por unidades reales: 10 lb + 20 transparentes = $9',()=>{
+const job={client:'Precio de prueba',weight:10,weightUnit:'lb',intake:{phone:'',receivedDate:'2026-12-15',notes:'',observations:'',lots:[],weights:[{stage:'Trillado',weightLb:10}]},services:['Tostar','Moler','Empaquetar'],packaging:{bagType:'Transparente de libra',gramsPerBag:200,presentation:'',actualBagCount:20},instructions:'',due:'2026-12-20T17:00'};
+test('procesos por peso trillado y fundas reales: 10 lb trilladas + 20 transparentes = $9',()=>{
  const quote=calculatePrice(job);assert.equal(quote.totalCents,900);assert.deepEqual(quote.items.map(x=>x.amountCents),[350,100,150,300]);
- assert.equal(calculatePrice({...job,intake:{weights:[{stage:'Tostar',weightLb:7}]}}).totalCents,900);
+ assert.equal(calculatePrice({...job,weight:20,intake:{...job.intake,weights:[{stage:'Trillado',weightLb:10},{stage:'Tostar',weightLb:7}]}}).totalCents,900);
  assert.equal(calculatePrice({...job,packaging:{...job.packaging,gramsPerBag:1000}}).totalCents,900);
  assert.equal(calculatePrice({...job,packaging:{...job.packaging,bagType:'Negra de libra'}}).totalCents,1900);
 });
@@ -19,9 +19,9 @@ test('tarifas o cantidad desconocidas producen subtotal, nunca total final ficti
  assert.equal(calculatePrice({...job,packaging:{...job.packaging,bagType:'constructor'}}).totalCents,null);
  assert.equal(calculatePrice({...job,services:[],packaging:null}).totalCents,null);
 });
-test('kilos se convierten a libras, se redondea por renglón y no se aceptan fracciones de funda',()=>{
+test('peso recibido en kilos no cambia el cobro trillado, redondeo por renglón y fundas enteras',()=>{
  assert.equal(calculatePrice({...job,weight:4.5359237,weightUnit:'kg'}).totalCents,900);
- assert.equal(calculatePrice({...job,weight:1.5,services:['Tostar'],packaging:null}).totalCents,53);
+ assert.equal(calculatePrice({...job,intake:{...job.intake,weights:[{stage:'Trillado',weightLb:1.5}]},services:['Tostar'],packaging:null}).totalCents,53);
  assert.ok(validateWork({...job,packaging:{...job.packaging,actualBagCount:1.5}}));
  assert.ok(validateWork({...job,packaging:{...job.packaging,actualBagCount:-1}}));
  assert.equal(validateWork({...job,packaging:{...job.packaging,actualBagCount:0}}),'');
@@ -38,4 +38,11 @@ test('tarifas del negocio y las guardadas en pedidos se mantienen separadas; ser
  r=await api('/api/orders','POST',job,'one',{'Idempotency-Key':'price-order-two'});assert.equal(r.status,201);const newer=(await r.json()).order;assert.equal(calculatePrice(newer,newer.pricing.catalog).totalCents,1050);
  const other=(await (await api('/api/bootstrap','GET',undefined,'two')).json()).business;assert.equal(other.priceCatalog.services.Tostar,35);
  assert.ok(receiptLines(updated).join('\n').includes('TOTAL: $9.00'));assert.ok(toCSV([updated]).includes('"9"'));
+});
+
+test('sin peso trillado no se usa el peso recibido ni el tostado como sustituto',()=>{
+ for(const intake of [undefined,{weights:[]},{weights:[{stage:'Tostar',weightLb:8}]}]){
+  const quote=calculatePrice({...job,weight:100,intake});assert.equal(quote.billableLb,null);assert.equal(quote.totalCents,null);assert.equal(quote.subtotalCents,300);assert.ok(quote.pending.includes('Peso del café trillado (lb)'));assert.equal(quote.items.filter(x=>x.unit!=='unidades').length,0);
+ }
+ const quote=calculatePrice({...job,weight:100,intake:{weights:[{stage:'Trillado',weightLb:8},{stage:'Tostar',weightLb:7}]}});assert.equal(quote.billableLb,8);assert.equal(quote.totalCents,780);
 });
