@@ -1,3 +1,4 @@
+import {priceCatalog,validatePriceCatalog,calculatePrice} from '../dist/pricing.js';
 import {customerKey,customerCode,validateCustomer} from '../dist/customers.js';
 import {validOrders,validateWork,serviceLabel,MAX_ORDERS} from '../dist/domain.js';
 const limit=16000;
@@ -15,7 +16,7 @@ async function body(request){
 function orderData(input){
  const clean={client:input.client,weight:input.weight,weightUnit:input.weightUnit??'kg',...(input.intake!==undefined?{intake:input.intake}:{}),services:input.services,service:serviceLabel(Array.isArray(input.services)?input.services:[]),instructions:input.instructions??'',due:input.due,roast:input.roast??'',grind:input.grind??'',packaging:null,...(input.customerId!==undefined?{customerId:input.customerId}:{})};
  if(clean.customerId!==undefined&&!key(clean.customerId))throw fail(422,'El identificador de cliente no es válido.');
- if(Array.isArray(clean.services)&&clean.services.includes('Empaquetar'))clean.packaging=input.packaging?{bagType:input.packaging.bagType,gramsPerBag:input.packaging.gramsPerBag,presentation:input.packaging.presentation??''}:null;
+ if(Array.isArray(clean.services)&&clean.services.includes('Empaquetar'))clean.packaging=input.packaging?{bagType:input.packaging.bagType,gramsPerBag:input.packaging.gramsPerBag,presentation:input.packaging.presentation??'',actualBagCount:input.packaging.actualBagCount??null}:null;
  const error=validateWork(clean);if(error)throw fail(422,error);
  if(!validOrders([{...clean,id:'validated-order',number:1,status:'pending',createdAt:new Date().toISOString()}]))throw fail(422,'Revisa los datos y la fecha de retiro.');
  return clean;
@@ -41,7 +42,7 @@ export async function handleApi(request,env,headers){
   const bucket=Math.floor(Date.now()/60000),rate=await env.DB.prepare('INSERT INTO tc_rate_limits(owner_id,bucket,hits) VALUES(?,?,1) ON CONFLICT(owner_id) DO UPDATE SET bucket=excluded.bucket,hits=CASE WHEN tc_rate_limits.bucket=excluded.bucket THEN tc_rate_limits.hits+1 ELSE 1 END RETURNING hits').bind(ownerId,bucket).first();
   if(rate.hits>180)return new Response(JSON.stringify({error:'Demasiadas solicitudes. Espera un minuto.'}),{status:429,headers:{...Object.fromEntries(headers),'Content-Type':'application/json','Retry-After':'60'}});
   let business=await env.DB.prepare('SELECT * FROM tc_businesses WHERE owner_id=?').bind(ownerId).first();
-  const publicBusiness=b=>b?{id:b.id,name:b.name,ownerName:b.owner_name,receiptDetails:b.receipt_details}:null;
+  const publicBusiness=b=>b?{id:b.id,name:b.name,ownerName:b.owner_name,receiptDetails:b.receipt_details,priceCatalog:priceCatalog(JSON.parse(b.price_catalog))}:null;
   if(url.pathname==='/api/bootstrap'&&request.method==='GET')return json({user:{email},business:publicBusiness(business),storage:'central',localPreview:env.LOCAL_PREVIEW===true});
   if(url.pathname==='/api/business'&&['PUT','PATCH'].includes(request.method)){
    const input=await body(request);if(!safeText(input.name,100,true)||!safeText(input.ownerName??'',100)||!safeText(input.receiptDetails??'',500))throw fail(422,'Revisa el nombre del negocio y los datos del recibo.');
@@ -51,6 +52,10 @@ export async function handleApi(request,env,headers){
    business=await env.DB.prepare('SELECT * FROM tc_businesses WHERE owner_id=?').bind(ownerId).first();return json({business:publicBusiness(business)});
   }
   if(!business)throw fail(409,'Primero registra los datos de tu negocio.');
+  if(url.pathname==='/api/prices'&&request.method==='PUT'){
+   const input=await body(request);if(!validatePriceCatalog(input.catalog))throw fail(422,'Las tarifas deben ser centavos enteros o quedar pendientes.');
+   await env.DB.prepare('UPDATE tc_businesses SET price_catalog=?,updated_at=? WHERE id=? AND owner_id=?').bind(JSON.stringify(priceCatalog(input.catalog)),new Date().toISOString(),business.id,ownerId).run();return json({catalog:priceCatalog(input.catalog)});
+  }
   if(url.pathname==='/api/customers'&&request.method==='GET'){
    const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página de clientes no válida.');const rows=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? ORDER BY number LIMIT 500 OFFSET ?').bind(business.id,offset).all();return json({customers:rows.results.map(customerFromRow),hasMore:rows.results.length===500});
   }
@@ -76,9 +81,10 @@ export async function handleApi(request,env,headers){
   }
   if(url.pathname==='/api/orders'&&request.method==='POST'){
    const requestKey=request.headers.get('idempotency-key');if(!key(requestKey))throw fail(400,'Falta el identificador de la operación.');
-   const input=orderData(await body(request));
+   const submitted=await body(request),input=orderData(submitted);
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(existing)return json({order:fromRow(existing)});
-   await attachCustomer(env.DB,business.id,input);
+   if(submitted.pricing?.catalog&&(!validatePriceCatalog(submitted.pricing.catalog)||JSON.stringify(priceCatalog(submitted.pricing.catalog))!==JSON.stringify(priceCatalog(JSON.parse(business.price_catalog)))))throw fail(409,'Las tarifas cambiaron. Vuelve a revisar el pedido antes de guardar.');
+   await attachCustomer(env.DB,business.id,input);input.pricing={version:1,catalog:priceCatalog(JSON.parse(business.price_catalog))};
    const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM tc_orders WHERE business_id=?').bind(business.id).first();if(count.count>=MAX_ORDERS)throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.');
    const now=new Date().toISOString(),id=crypto.randomUUID();
    await env.DB.batch([
@@ -91,7 +97,7 @@ export async function handleApi(request,env,headers){
   if(match&&request.method==='PUT'){
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
    const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
-   const clean=orderData(input);if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
+   const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing=previousPricing??{version:1,catalog:priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
    if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
    const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.ready_at,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.delivered_at;

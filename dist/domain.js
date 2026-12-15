@@ -1,3 +1,4 @@
+import {calculatePrice,priceReceiptLines} from './pricing.js';
 export const STORAGE_KEY='turnocafe.orders.v1';
 export const statuses={pending:'Pendiente',ready:'Listo para retirar',delivered:'Entregado'};
 export function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -5,7 +6,7 @@ export function isLate(order,now=new Date()){return order.status!=='delivered'&&
 export function isToday(order,now=new Date()){return new Date(order.due).toDateString()===now.toDateString();}
 export function nextNumber(orders){return Math.max(0,...orders.map(o=>o.number))+1;}
 export const bagOptions=['Transparente de libra','Negra de libra','Negra pequeña','Plateada de kilo'];
-export const serviceOptions=['Tostar','Moler','Empaquetar','Muestra/cata','Secado','Trillado','Mallado','Selección','Otro servicio'];
+export const serviceOptions=['Tostar','Moler','Empaquetar','Muestra/cata','Secado','Trillado','Mallado','Selección','Granel','Otro servicio'];
 export function getServices(order){
   if(Array.isArray(order.services))return order.services;
   if(order.service==='Tostar y moler')return ['Tostar','Moler'];
@@ -30,6 +31,7 @@ export function validateWork({client,weight,services:selected,packaging,instruct
   if(selected.includes('Empaquetar')){
     if(!object(packaging)||!text(packaging.bagType,150,true))return 'Indica qué tipo de funda eligió el cliente (máximo 150 caracteres).';
     if(packaging.bagType!=='Granel'&&!grams(packaging.gramsPerBag))return 'Indica el peso de cada funda en gramos enteros (mínimo 1 g).';
+    if(packaging.actualBagCount!==undefined&&packaging.actualBagCount!==null&&(!Number.isSafeInteger(packaging.actualBagCount)||packaging.actualBagCount<0||packaging.actualBagCount>100000))return 'La cantidad real de fundas debe ser un entero entre 0 y 100000.';
     if(!text(packaging.presentation,200))return 'Las indicaciones de empaque admiten hasta 200 caracteres.';
   }
   if(selected.includes('Otro servicio')&&!instructions.trim())return 'Describe el otro servicio en las instrucciones.';
@@ -47,7 +49,7 @@ export function validOrders(data){
   if(o.services!==undefined&&!services(o.services))return false;
   if(o.roast!==undefined&&!text(o.roast,150)||o.grind!==undefined&&!text(o.grind,150))return false;
   if(o.readyAt!==undefined&&!date(o.readyAt)||o.deliveredAt!==undefined&&!date(o.deliveredAt))return false;
-  if(o.packaging!==undefined&&o.packaging!==null){const p=o.packaging;if(!object(p)||!text(p.bagType,150,true)||!text(p.presentation,200)||p.bagType!=='Granel'&&p.gramsPerBag!==undefined&&!grams(p.gramsPerBag))return false;}
+  if(o.packaging!==undefined&&o.packaging!==null){const p=o.packaging;if(p.actualBagCount!==undefined&&p.actualBagCount!==null&&(!Number.isSafeInteger(p.actualBagCount)||p.actualBagCount<0||p.actualBagCount>100000))return false;if(!object(p)||!text(p.bagType,150,true)||!text(p.presentation,200)||p.bagType!=='Granel'&&p.gramsPerBag!==undefined&&!grams(p.gramsPerBag))return false;}
   return true;
  });
 }
@@ -56,7 +58,7 @@ export function readOrders(raw){
  const data=JSON.parse(raw);if(!validOrders(data))throw Error('Invalid stored orders');return data;
 }
 export function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
-export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado','Código cliente','Unidad','Teléfono','Fecha de ingreso','Tipos y pesos (lb)','Pesos por proceso (lb)','Notas','Observaciones'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??'',o.customerCode??'',o.weightUnit??'kg',o.intake?.phone??'',o.intake?.receivedDate??'',(o.intake?.lots??[]).map(x=>x.type+': '+(x.weightLb??'')).join('; '),(o.intake?.weights??[]).map(x=>x.stage+': '+x.weightLb).join('; '),o.intake?.notes??'',o.intake?.observations??''])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
+export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado','Código cliente','Unidad','Teléfono','Fecha de ingreso','Tipos y pesos (lb)','Pesos por proceso (lb)','Notas','Observaciones','Fundas reales','Subtotal USD','Total USD','Precios pendientes'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??'',o.customerCode??'',o.weightUnit??'kg',o.intake?.phone??'',o.intake?.receivedDate??'',(o.intake?.lots??[]).map(x=>x.type+': '+(x.weightLb??'')).join('; '),(o.intake?.weights??[]).map(x=>x.stage+': '+x.weightLb).join('; '),o.intake?.notes??'',o.intake?.observations??'',o.packaging?.actualBagCount??'',o.pricing?calculatePrice(o,o.pricing.catalog).subtotalCents/100:'',o.pricing&&calculatePrice(o,o.pricing.catalog).totalCents!==null?calculatePrice(o,o.pricing.catalog).totalCents/100:'',o.pricing?calculatePrice(o,o.pricing.catalog).pending.join('; '):'Sin calcular'])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
 
 export const coffeeTypes=['Bola','Lavado','Honey','Verde'];
 export const weightStages=['Muestra/cata','Secado','Trillado','Mallado','Selección','Tostar','Moler','Empaquetar'];
@@ -81,5 +83,6 @@ export function receiptLines(order,business={}){
  const weights=order.intake?.weights??[];
  if(weights.length){const initial=order.weightUnit==='lb'?order.weight:order.weight/0.45359237,last=weights.at(-1).weightLb,diff=initial-last;lines.push(`Diferencia entrada / último peso: ${diff.toFixed(2)} lb (${(diff/initial*100).toFixed(1)}%)`);}
  if(order.intake?.notes)lines.push('Notas: '+order.intake.notes);if(order.instructions)lines.push('Instrucciones: '+order.instructions);if(order.intake?.observations)lines.push('Observaciones: '+order.intake.observations);
+ lines.push(...priceReceiptLines(order));
  lines.push('Identificar saco y botes con este número.','Orden de trabajo. No es una factura.');return lines.filter(Boolean);
 }

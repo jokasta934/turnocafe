@@ -7,7 +7,7 @@ export function validateCustomer(input){
  if(!plain(input)||!text(input.name,100,true)||!text(input.phone??'',30)||!text(input.preferences??'',1000))return 'Revisa nombre (100 caracteres), celular (30) y preferencias (1000).';
  if(input.phone&&!/^[+\d\s().-]+$/.test(input.phone))return 'El celular contiene caracteres no válidos.';
  if(input.defaults!==undefined){const d=input.defaults;if(!plain(d)||JSON.stringify(d).length>2000)return 'Las preferencias del pedido no son válidas.';
-  if(d.services!==undefined&&(!Array.isArray(d.services)||d.services.length>9||!d.services.every(x=>text(x,50,true))))return 'Revisa los servicios habituales.';
+  if(d.services!==undefined&&(!Array.isArray(d.services)||d.services.length>10||!d.services.every(x=>text(x,50,true))))return 'Revisa los servicios habituales.';
   for(const k of ['roast','grind','bagType'])if(d[k]!==undefined&&!text(d[k],150))return 'Revisa las preferencias del pedido.';
   if(d.gramsPerBag!==undefined&&d.gramsPerBag!==null&&(!Number.isSafeInteger(d.gramsPerBag)||d.gramsPerBag<1||d.gramsPerBag>100000))return 'Revisa los gramos habituales.';
   if(d.presentation!==undefined&&!text(d.presentation,200))return 'Revisa las indicaciones de empaque.';

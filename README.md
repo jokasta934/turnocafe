@@ -138,3 +138,30 @@ pueden reintentarse las filas revisadas sin duplicar los lotes ya guardados.
 Los cuadernos y el Excel real de Lojanías aún no se han recibido/importado. No se
 incluyen datos reales de clientes en el repositorio. La interfaz y recibos usan
 Atempo; el enlace y repositorio conservan su dirección actual para continuidad.
+
+
+## Cálculo de precios
+
+Tarifas iniciales en centavos USD por libra recibida: Secado 10, Trillado 10,
+Mallado 10, Tostar 35, Moler 10 y Empaquetar 15. Fundas transparentes de libra:
+15 centavos/unidad; negras de libra: 65. Muestra/cata, Selección, Granel, otros
+servicios y otras fundas quedan pendientes hasta confirmar tarifas. Cada negocio
+puede editar sus tarifas desde Mi negocio; vacío significa pendiente y cero es
+una tarifa gratuita explícita.
+
+La base de todos los procesos es el peso inicial, convertido desde kilos cuando
+corresponda, sin descontar merma. Se redondea cada renglón a centavos (mitades hacia
+arriba) y se suman los renglones. Las fundas usan exclusivamente la cantidad real
+entera ingresada al terminar, nunca el cociente peso/gramos. Un valor pendiente
+impide mostrar un total final y se presenta solo subtotal con sus pendientes.
+
+El servidor asigna la copia de tarifas al crear el pedido; ignora totales enviados
+por el navegador. Las ediciones posteriores y cambios de estado conservan esas
+tarifas aunque el negocio cambie la lista. Se calcula el importe actualizado al
+editar el peso de entrada o la cantidad real de fundas del mismo pedido. Un pedido
+anterior sin tarifas sigue sin cotizar hasta que se edite/guarde; no se reprician
+registros históricos automáticamente. Recibos y CSV incluyen el desglose/importes;
+la TV no muestra importes. No se registran pagos, impuestos ni facturas fiscales.
+
+Presentaciones rápidas de empaque: 200 g, 250 g y 400 g. Personalizar gramos permite
+indicar otros pesos, sin cambiar la tarifa por funda ni estimar cantidades.
