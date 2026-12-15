@@ -43,6 +43,18 @@ for(const [name,make] of Object.entries(adapters)){
   assert.deepEqual((await store.listAudit(one,10)).map(e=>e.targetId),['order-0001','order-0001','business-1']);
   assert.deepEqual(await store.listAudit(two,10),[]);
  });
+ test(`[${name}] ediciones idempotentes: la clave se registra con el cambio y no se reutiliza`,async t=>{
+  const store=make(t);const [one,two]=await seed(store);
+  await store.createOrder(one,{id:'order-0001',requestKey:'request-001',requestHash:'hash-a',data,createdAt:at(1)},{maxOrders:5});
+  assert.equal(await store.getOrderOp(one,'edit-key-001'),null);
+  const edited=await store.updateOrder(one,'order-0001',1,{data:{...data,client:'Editado'},status:'pending',updatedAt:at(2),requestKey:'edit-key-001',requestHash:'edit-hash'},audit('order.update','order-0001',2));
+  assert.equal(edited.version,2);assert.deepEqual(await store.getOrderOp(one,'edit-key-001'),{orderId:'order-0001',requestHash:'edit-hash'});
+  assert.equal(await store.getOrderOp(two,'edit-key-001'),null);
+  assert.equal(await store.updateOrder(one,'order-0001',2,{data,status:'pending',updatedAt:at(3),requestKey:'edit-key-001',requestHash:'otro'}),null);
+  assert.equal((await store.getOrder(one,'order-0001')).version,2);
+  assert.equal(await store.updateOrder(one,'order-0001',1,{data,status:'pending',updatedAt:at(3),requestKey:'edit-key-002',requestHash:'h'}),null);
+  assert.equal(await store.getOrderOp(one,'edit-key-002'),null);
+ });
  test(`[${name}] integrantes: invitación por correo, vínculo único y alcance por negocio`,async t=>{
   const store=make(t);const [one,two]=await seed(store);
   const added=await store.addMember(one,{id:'member-001',email:'ana@example.test',role:'reception',createdAt:at(1)},{maxMembers:2},audit('member.add','member-001',1));

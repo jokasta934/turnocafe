@@ -19,6 +19,19 @@ for(const [adapter,storage] of Object.entries(adapters)){
   for(const [email,role] of [['ana@example.test','reception'],['luis@example.test','production'],['tv@example.test','display']])assert.equal((await api(req('/api/members','owner','POST',{email,role}))).status,201);
   return api;
  }
+ test(`[${adapter}] reintentar una edición con la misma clave no duplica ni choca con la versión`,async t=>{
+  const api=await setup(t);let {order}=await (await api(req('/api/orders','ana','POST',payload,{'Idempotency-Key':'retry-order-001'}))).json();
+  const edit={...order,client:'Cliente editado'},send=(body,key,who='ana')=>api(req(`/api/orders/${order.id}`,who,'PUT',body,{'Idempotency-Key':key,'X-Device-Id':'device-recepcion-0001'}));
+  const first=await send(edit,'edit-retry-0001');assert.equal(first.status,200);const saved=(await first.json()).order;assert.equal(saved.version,2);
+  const retry=await send(edit,'edit-retry-0001');assert.equal(retry.status,200);const replay=await retry.json();assert.equal(replay.order.version,2);assert.equal(replay.replayed,true);
+  const reused=await send({...edit,client:'Otro'},'edit-retry-0001');assert.equal(reused.status,409);assert.equal((await reused.json()).code,'idempotency_conflict');
+  const stale=await send({...order,client:'Desde otro equipo'},'edit-stale-0001','owner');assert.equal(stale.status,409);const conflict=await stale.json();
+  assert.equal(conflict.code,'version_conflict');assert.equal(conflict.order.version,2);assert.equal(conflict.order.client,'Cliente editado');
+  assert.equal((await api(req(`/api/orders/${order.id}`,'ana','PUT',edit,{'Idempotency-Key':'bad key'}))).status,400);
+  const ready=await send({...saved,status:'ready'},'status-retry-001');assert.equal(ready.status,200);assert.equal((await send({...saved,status:'ready'},'status-retry-001')).status,200);
+  assert.equal((await (await api(req('/api/orders','ana'))).json()).orders[0].version,3);
+  const events=(await (await api(req('/api/audit'))).json()).events.filter(e=>e.targetId===order.id).map(e=>e.action);assert.deepEqual(events,['order.status','order.update','order.create']);
+ });
  test(`[${adapter}] cada función solo realiza las operaciones permitidas`,async t=>{
   const api=await setup(t);
   const boot=await (await api(req('/api/bootstrap','ana'))).json();assert.equal(boot.role,'reception');assert.equal(boot.business.name,'Tostaduría');

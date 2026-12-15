@@ -9,7 +9,7 @@ export const roles={
  display:['orders:read']
 };
 const assignableRoles=['reception','production','display'];
-const fail=(status,message)=>Object.assign(new Error(message),{status});
+const fail=(status,message,code)=>Object.assign(new Error(message),{status,code});
 const safeText=(value,max,required=false)=>typeof value==='string'&&value.length<=max&&(!required||value.trim())&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
 const key=value=>typeof value==='string'&&/^[a-zA-Z0-9-]{8,100}$/.test(value);
 const deviceKey=value=>typeof value==='string'&&/^[a-zA-Z0-9-]{16,100}$/.test(value);
@@ -66,22 +66,32 @@ async function createOrder(ctx){
  const businessId=need(ctx,'orders:create'),requestKey=ctx.request.headers.get('idempotency-key');if(!key(requestKey))throw fail(400,'Falta el identificador de la operación.');
  const data=orderData(await body(ctx.request)),id=crypto.randomUUID();
  const {result,order}=await ctx.store.createOrder(businessId,{id,requestKey,requestHash:await sha256(canonical(data)),data,createdAt:new Date().toISOString()},{maxOrders:MAX_ORDERS},event(ctx,'order.create',id));
- if(result==='limit')throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.');
- if(result==='conflict')throw fail(409,'Este identificador de operación ya se usó con otros datos.');
+ if(result==='limit')throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.','order_limit');
+ if(result==='conflict')throw fail(409,'Este identificador de operación ya se usó con otros datos.','idempotency_conflict');
  return [{order},result==='created'?201:200];
 }
+const staleOrder=order=>Object.assign(fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.','version_conflict'),{order});
+// A retried edit with the same Idempotency-Key and data returns the current order instead of a version conflict.
+async function replayedEdit(ctx,businessId,id,requestKey,requestHash){
+ const op=requestKey&&await ctx.store.getOrderOp(businessId,requestKey);if(!op)return null;
+ if(op.orderId!==id||op.requestHash!==requestHash)throw fail(409,'Este identificador de operación ya se usó con otros datos.','idempotency_conflict');
+ return {order:await ctx.store.getOrder(businessId,id),replayed:true};
+}
 async function updateOrder(ctx){
- const businessId=need(ctx,'orders:read'),id=ctx.params[0];
+ const businessId=need(ctx,'orders:read'),id=ctx.params[0],requestKey=ctx.request.headers.get('idempotency-key');
+ if(requestKey!==null&&!key(requestKey))throw fail(400,'El identificador de la operación no es válido.');
  const existing=await ctx.store.getOrder(businessId,id);if(!existing)throw fail(404,'No se encontró el pedido.');
- const input=await body(ctx.request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
- const clean=orderData(input),status=input.status??existing.status;
+ const input=await body(ctx.request),clean=orderData(input),requestHash=requestKey&&await sha256(canonical({data:clean,status:input.status??null,version:input.version}));
+ const replay=await replayedEdit(ctx,businessId,id,requestKey,requestHash);if(replay)return replay;
+ if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw staleOrder(existing);
+ const status=input.status??existing.status;
  if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
  if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
  const edited=canonical(clean)!==canonical(orderFields(existing)),moved=status!==existing.status;
  if(edited||!moved)need(ctx,'orders:edit');if(moved)need(ctx,'status:'+status);
  const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.readyAt,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.deliveredAt;
- const order=await ctx.store.updateOrder(businessId,id,input.version,{data:clean,status,readyAt,deliveredAt,updatedAt:now},event(ctx,edited?'order.update':'order.status',id));
- if(!order)throw fail(409,'El pedido acaba de cambiar. Actualiza antes de guardarlo.');
+ const order=await ctx.store.updateOrder(businessId,id,input.version,{data:clean,status,readyAt,deliveredAt,updatedAt:now,requestKey,requestHash},event(ctx,edited?'order.update':'order.status',id));
+ if(!order){const replay=await replayedEdit(ctx,businessId,id,requestKey,requestHash);if(replay)return replay;throw staleOrder(await ctx.store.getOrder(businessId,id));}
  return {order};
 }
 async function memberInput(ctx,requireEmail){
@@ -141,16 +151,16 @@ export async function handleApi(request,env,headers){
    if(!(origin===url.origin&&['same-origin','none'].includes(site))&&!cors)throw fail(403,'La solicitud debe proceder de esta aplicación.');
   }
   const deviceId=request.headers.get('x-device-id');if(deviceId!==null&&!deviceKey(deviceId))throw fail(400,'El identificador del equipo no es válido.');
-  const window=Math.floor(Date.now()/60000),tooMany=()=>json({error:'Demasiadas solicitudes. Espera un minuto.'},429,{'Retry-After':'60'});
+  const window=Math.floor(Date.now()/60000),tooMany=()=>json({error:'Demasiadas solicitudes. Espera un minuto.',code:'rate_limited'},429,{'Retry-After':'60'});
   if(await store.hit('account:'+userId,window)>ACCOUNT_RATE)return tooMany();
   if(deviceId&&await store.hit(`device:${userId}:${deviceId}`,window)>DEVICE_RATE)return tooMany();
   const ctx={request,env,store,userId,email,deviceId,params:route.params,access:await resolveAccess(store,userId,email)};
   if(ctx.access&&deviceId){
    const {result}=await store.touchDevice(ctx.access.business.id,deviceId,{userId,seenAt:new Date().toISOString()},{maxDevices:MAX_DEVICES},event(ctx,'device.register',deviceId));
-   if(result==='revoked')throw fail(403,'Este equipo fue desconectado por el dueño.');
-   if(result==='limit')throw fail(403,'El negocio alcanzó el límite de equipos. Desconecta equipos que ya no uses.');
+   if(result==='revoked')throw fail(403,'Este equipo fue desconectado por el dueño.','device_revoked');
+   if(result==='limit')throw fail(403,'El negocio alcanzó el límite de equipos. Desconecta equipos que ya no uses.','device_limit');
   }
   const output=await handler(ctx);const [data,status]=Array.isArray(output)?output:[output,200];
   return json(data,status);
- }catch(error){return json({error:error.status?error.message:'No se pudo completar la operación. Inténtalo de nuevo.'},error.status||500);}
+ }catch(error){return json(error.status?{error:error.message,...(error.code?{code:error.code}:{}),...(error.order?{order:error.order}:{})}:{error:'No se pudo completar la operación. Inténtalo de nuevo.'},error.status||500);}
 }

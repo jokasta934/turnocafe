@@ -40,7 +40,7 @@ Los pedidos del prototipo anterior permanecen en el almacenamiento del navegador
 | `/api/bootstrap` | GET | cualquier cuenta autenticada |
 | `/api/business` | PUT, PATCH | dueño (o una cuenta sin negocio, para crearlo) |
 | `/api/orders` | GET, POST | GET: todas; POST: dueño y recepción |
-| `/api/orders/:id` | PUT | editar: dueño y recepción; marcar listo: también producción; entregar: dueño y recepción |
+| `/api/orders/:id` | PUT (`Idempotency-Key` opcional) | editar: dueño y recepción; marcar listo: también producción; entregar: dueño y recepción |
 | `/api/members`, `/api/members/:id` | GET, POST / PUT, DELETE | dueño |
 | `/api/devices`, `/api/devices/:id` | GET / DELETE | dueño |
 | `/api/audit` | GET | dueño |
@@ -51,7 +51,7 @@ El acceso a datos pasa por el contrato de `worker/store.js`. `worker/d1-store.js
 
 ## Base de datos y publicación
 
-`drizzle/0000_owner_dashboard.sql` contiene la migración inicial y `drizzle/0001_workers_devices_audit.sql` agrega integrantes, equipos, auditoría y la huella de idempotencia de los pedidos. El alojamiento aplica las migraciones y conecta el binding lógico D1 `DB`. La configuración local del sitio se conserva fuera del repositorio público. Para un despliegue propio debe configurarse un proveedor que verifique la identidad del dueño antes de confiar en los encabezados de identidad; no exponer el Worker detrás de un proxy que acepte dichos encabezados del visitante.
+`drizzle/0000_owner_dashboard.sql` contiene la migración inicial y `drizzle/0001_workers_devices_audit.sql` agrega integrantes, equipos, auditoría, la huella de idempotencia de los pedidos y el registro de claves de edición (`tc_order_ops`). El alojamiento aplica las migraciones y conecta el binding lógico D1 `DB`. La configuración local del sitio se conserva fuera del repositorio público. Para un despliegue propio debe configurarse un proveedor que verifique la identidad del dueño antes de confiar en los encabezados de identidad; no exponer el Worker detrás de un proxy que acepte dichos encabezados del visitante.
 
 `npm run build` genera `dist/server/index.js`, un Worker autónomo con los recursos y la API. El resultado generado y los datos locales no se incluyen en Git. Las migraciones locales del journal se aplican una sola vez y en orden al iniciar la base de prueba.
 

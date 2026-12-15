@@ -1,7 +1,7 @@
 // In-memory adapter for tests and local development. Data is lost when the process ends.
 const copy=value=>value==null?null:structuredClone(value);
 export function createMemoryStore(){
- const rates=new Map(),businesses=new Map(),orders=new Map(),members=new Map(),devices=new Map(),audit=[];
+ const rates=new Map(),businesses=new Map(),orders=new Map(),orderOps=new Map(),members=new Map(),devices=new Map(),audit=[];
  const log=(businessId,event)=>{if(event)audit.push({...copy(event),businessId});};
  const ordersOf=businessId=>{if(!orders.has(businessId))orders.set(businessId,{next:1,byId:new Map()});return orders.get(businessId);};
  const devicesOf=businessId=>{if(!devices.has(businessId))devices.set(businessId,new Map());return devices.get(businessId);};
@@ -31,12 +31,15 @@ export function createMemoryStore(){
    const order={...copy(data),id,number:list.next++,status:'pending',version:1,createdAt};
    list.byId.set(id,{order,requestKey,requestHash});log(businessId,event);return {result:'created',order:copy(order)};
   },
-  async updateOrder(businessId,id,expectedVersion,{data,status,readyAt,deliveredAt},event){
-   const record=ordersOf(businessId).byId.get(id);if(!record||record.order.version!==expectedVersion)return null;
+  async updateOrder(businessId,id,expectedVersion,{data,status,readyAt,deliveredAt,requestKey,requestHash},event){
+   const record=ordersOf(businessId).byId.get(id),opKey=businessId+':'+requestKey;
+   if(!record||record.order.version!==expectedVersion||requestKey&&orderOps.has(opKey))return null;
+   if(requestKey)orderOps.set(opKey,{orderId:id,requestHash});
    const {number,createdAt,version}=record.order;
    record.order={...copy(data),id,number,status,version:version+1,createdAt,...(readyAt?{readyAt}:{}),...(deliveredAt?{deliveredAt}:{})};
    log(businessId,event);return copy(record.order);
   },
+  async getOrderOp(businessId,requestKey){return copy(orderOps.get(businessId+':'+requestKey));},
   async listMembers(businessId){return [...members.values()].filter(m=>m.businessId===businessId).map(copy);},
   async addMember(businessId,{id,email,role,createdAt},{maxMembers},event){
    if(findMember(m=>m.email===email))return {result:'taken'};

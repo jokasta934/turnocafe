@@ -34,3 +34,12 @@ CREATE TABLE tc_audit_log (
 );
 --> statement-breakpoint
 CREATE INDEX tc_audit_business ON tc_audit_log(business_id, created_at);
+--> statement-breakpoint
+CREATE TABLE tc_order_ops (
+ business_id TEXT NOT NULL REFERENCES tc_businesses(id),
+ request_key TEXT NOT NULL,
+ order_id TEXT NOT NULL,
+ request_hash TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ PRIMARY KEY (business_id, request_key)
+);

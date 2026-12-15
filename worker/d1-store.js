@@ -37,9 +37,17 @@ export function createD1Store(db){
    await db.batch([db.prepare(`UPDATE tc_businesses SET next_number=next_number+1 WHERE id=? AND ${guard}`).bind(businessId,businessId,requestKey,businessId,maxOrders),insert,...(event?[audit(businessId,event,'EXISTS(SELECT 1 FROM tc_orders WHERE id=?)',[id])]:[])]);
    const row=await getOrderRow(businessId,'request_key',requestKey);return row?outcome(row):{result:'limit'};
   },
-  async updateOrder(businessId,id,expectedVersion,{data,status,readyAt,deliveredAt,updatedAt},event){
-   const [result]=await batch(db.prepare('UPDATE tc_orders SET payload=?,status=?,version=version+1,updated_at=?,ready_at=?,delivered_at=? WHERE business_id=? AND id=? AND version=?').bind(JSON.stringify(data),status,updatedAt,readyAt??null,deliveredAt??null,businessId,id,expectedVersion),businessId,event,'EXISTS(SELECT 1 FROM tc_orders WHERE business_id=? AND id=? AND version=? AND updated_at=?)',[businessId,id,expectedVersion+1,updatedAt]);
+  async updateOrder(businessId,id,expectedVersion,{data,status,readyAt,deliveredAt,updatedAt,requestKey,requestHash},event){
+   const applied='EXISTS(SELECT 1 FROM tc_orders WHERE business_id=? AND id=? AND version=? AND updated_at=?)',appliedArgs=[businessId,id,expectedVersion+1,updatedAt];
+   const statements=[db.prepare('UPDATE tc_orders SET payload=?,status=?,version=version+1,updated_at=?,ready_at=?,delivered_at=? WHERE business_id=? AND id=? AND version=? AND NOT EXISTS(SELECT 1 FROM tc_order_ops WHERE business_id=? AND request_key=?)').bind(JSON.stringify(data),status,updatedAt,readyAt??null,deliveredAt??null,businessId,id,expectedVersion,businessId,requestKey??null)];
+   if(requestKey)statements.push(db.prepare(`INSERT INTO tc_order_ops(business_id,request_key,order_id,request_hash,created_at) SELECT ?,?,?,?,? WHERE ${applied}`).bind(businessId,requestKey,id,requestHash,updatedAt,...appliedArgs));
+   if(event)statements.push(audit(businessId,event,applied,appliedArgs));
+   const [result]=await db.batch(statements);
    return result.meta.changes?this.getOrder(businessId,id):null;
+  },
+  async getOrderOp(businessId,requestKey){
+   const row=await db.prepare('SELECT order_id,request_hash FROM tc_order_ops WHERE business_id=? AND request_key=?').bind(businessId,requestKey).first();
+   return row?{orderId:row.order_id,requestHash:row.request_hash}:null;
   },
   async listMembers(businessId){return (await db.prepare('SELECT * FROM tc_members WHERE business_id=? ORDER BY created_at, id').bind(businessId).all()).results.map(d1Member);},
   async addMember(businessId,{id,email,role,createdAt},{maxMembers},event){
