@@ -5,7 +5,7 @@ export function isLate(order,now=new Date()){return order.status!=='delivered'&&
 export function isToday(order,now=new Date()){return new Date(order.due).toDateString()===now.toDateString();}
 export function nextNumber(orders){return Math.max(0,...orders.map(o=>o.number))+1;}
 export const bagOptions=['Transparente de libra','Negra de libra','Negra pequeña','Plateada de kilo'];
-export const serviceOptions=['Tostar','Moler','Empaquetar','Otro servicio'];
+export const serviceOptions=['Tostar','Moler','Empaquetar','Muestra/cata','Secado','Trillado','Mallado','Selección','Otro servicio'];
 export function getServices(order){
   if(Array.isArray(order.services))return order.services;
   if(order.service==='Tostar y moler')return ['Tostar','Moler'];
@@ -20,14 +20,16 @@ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const date=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/.test(value)&&Number.isFinite(Date.parse(value));
 const services=value=>Array.isArray(value)&&value.length>0&&value.length<=serviceOptions.length&&new Set(value).size===value.length&&value.every(s=>typeof s==='string'&&serviceOptions.includes(s));
 const grams=value=>Number.isSafeInteger(value)&&value>=1&&value<=100000;
-export function validateWork({client,weight,services:selected,packaging,instructions,roast='',grind=''}){
+export function validateWork({client,weight,services:selected,packaging,instructions,weightUnit='kg',intake,roast='',grind=''}){
   if(client!==undefined&&!text(client,100,true))return 'Indica un nombre de cliente de hasta 100 caracteres.';
-  if(!Number.isFinite(weight)||weight<=0||weight>100000)return 'Indica el peso total recibido en kilos.';
+  if(!Number.isFinite(weight)||weight<=0||weight>100000)return 'Indica un peso total recibido válido.';
+  if(!['kg','lb'].includes(weightUnit))return 'Selecciona libras o kilos.';
+  const intakeError=validateIntake(intake,weight,weightUnit);if(intakeError)return intakeError;
   if(!services(selected))return 'Selecciona al menos un servicio, sin repetir opciones.';
   if(!text(instructions,2000)||!text(roast,150)||!text(grind,150))return 'Revisa las instrucciones (máximo 2000 caracteres) y las especificaciones (máximo 150).';
   if(selected.includes('Empaquetar')){
     if(!object(packaging)||!text(packaging.bagType,150,true))return 'Indica qué tipo de funda eligió el cliente (máximo 150 caracteres).';
-    if(!grams(packaging.gramsPerBag))return 'Indica el peso de cada funda en gramos enteros (mínimo 1 g).';
+    if(packaging.bagType!=='Granel'&&!grams(packaging.gramsPerBag))return 'Indica el peso de cada funda en gramos enteros (mínimo 1 g).';
     if(!text(packaging.presentation,200))return 'Las indicaciones de empaque admiten hasta 200 caracteres.';
   }
   if(selected.includes('Otro servicio')&&!instructions.trim())return 'Describe el otro servicio en las instrucciones.';
@@ -39,12 +41,13 @@ export function validOrders(data){
  return data.every(o=>{
   if(!object(o)||!text(o.id,100,true)||!/^[A-Za-z0-9-]+$/.test(o.id)||ids.has(o.id)||!Number.isSafeInteger(o.number)||o.number<1||numbers.has(o.number))return false;
   ids.add(o.id);numbers.add(o.number);
-  if(!text(o.client,100,true)||!text(o.service,100,true)||!text(o.instructions,2000)||!date(o.createdAt)||!date(o.due)||typeof o.status!=='string'||!Object.hasOwn(statuses,o.status))return false;
+  if(!text(o.client,100,true)||!text(o.service,200,true)||!text(o.instructions,2000)||!date(o.createdAt)||!date(o.due)||typeof o.status!=='string'||!Object.hasOwn(statuses,o.status))return false;
   if(o.weight!==null&&(!Number.isFinite(o.weight)||o.weight<=0||o.weight>100000))return false;
+  if(o.weightUnit!==undefined&&!['kg','lb'].includes(o.weightUnit)||validateIntake(o.intake,o.weight,o.weightUnit??'kg'))return false;
   if(o.services!==undefined&&!services(o.services))return false;
   if(o.roast!==undefined&&!text(o.roast,150)||o.grind!==undefined&&!text(o.grind,150))return false;
   if(o.readyAt!==undefined&&!date(o.readyAt)||o.deliveredAt!==undefined&&!date(o.deliveredAt))return false;
-  if(o.packaging!==undefined&&o.packaging!==null){const p=o.packaging;if(!object(p)||!text(p.bagType,150,true)||!text(p.presentation,200)||p.gramsPerBag!==undefined&&!grams(p.gramsPerBag))return false;}
+  if(o.packaging!==undefined&&o.packaging!==null){const p=o.packaging;if(!object(p)||!text(p.bagType,150,true)||!text(p.presentation,200)||p.bagType!=='Granel'&&p.gramsPerBag!==undefined&&!grams(p.gramsPerBag))return false;}
   return true;
  });
 }
@@ -53,4 +56,30 @@ export function readOrders(raw){
  const data=JSON.parse(raw);if(!validOrders(data))throw Error('Invalid stored orders');return data;
 }
 export function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
-export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido (kg)','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??''])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
+export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado','Unidad','Teléfono','Fecha de ingreso','Tipos y pesos (lb)','Pesos por proceso (lb)','Notas','Observaciones'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??'',o.weightUnit??'kg',o.intake?.phone??'',o.intake?.receivedDate??'',(o.intake?.lots??[]).map(x=>x.type+': '+(x.weightLb??'')).join('; '),(o.intake?.weights??[]).map(x=>x.stage+': '+x.weightLb).join('; '),o.intake?.notes??'',o.intake?.observations??''])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
+
+export const coffeeTypes=['Bola','Lavado','Honey','Verde'];
+export const weightStages=['Muestra/cata','Secado','Trillado','Mallado','Selección','Tostar','Moler','Empaquetar'];
+export function validateIntake(value,total,unit){
+ if(value===undefined)return '';
+ if(!object(value)||!text(value.phone,30)||!text(value.notes,1000)||!text(value.observations,1000)||!/^\d{4}-\d{2}-\d{2}$/.test(value.receivedDate)||!Number.isFinite(Date.parse(value.receivedDate+'T12:00:00')))return 'Revisa el teléfono, la fecha de ingreso y las notas.';
+ if(!Array.isArray(value.lots)||value.lots.length>4||new Set(value.lots.map(x=>x?.type)).size!==value.lots.length||value.lots.some(x=>!object(x)||!coffeeTypes.includes(x.type)||(x.weightLb!==null&&(!Number.isFinite(x.weightLb)||x.weightLb<=0||x.weightLb>100000))))return 'Revisa los tipos de café y sus pesos en libras.';
+ if(value.lots.length&&value.lots.every(x=>x.weightLb!==null)){
+  const sum=value.lots.reduce((a,x)=>a+x.weightLb,0),lb=unit==='lb'?total:total/0.45359237;
+  if(Math.abs(sum-lb)>0.02)return 'La suma del peso por tipo debe coincidir con el peso total recibido.';
+ }
+ if(!Array.isArray(value.weights)||value.weights.length>8||new Set(value.weights.map(x=>x?.stage)).size!==value.weights.length||value.weights.some(x=>!object(x)||!weightStages.includes(x.stage)||!Number.isFinite(x.weightLb)||x.weightLb<=0||x.weightLb>100000))return 'Revisa los pesos después de cada proceso.';
+ return '';
+}
+export function receiptLines(order,business={}){
+ const format=d=>new Date(d).toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'});
+ const lines=[business.name||'Turno Café',business.receiptDetails||'','ORDEN DE TRABAJO',`Pedido #${String(order.number).padStart(3,'0')}`,`Estado: ${statuses[order.status]}`,`Cliente: ${order.client}`,`Teléfono: ${order.intake?.phone||'Sin registrar'}`,`Ingreso: ${order.intake?.receivedDate||format(order.createdAt)}`,`Entrega prevista: ${order.due.replace('T',' ')}`,`Peso recibido: ${order.weight} ${order.weightUnit||'kg'}`,`Servicios: ${order.service}`];
+ for(const lot of order.intake?.lots??[])lines.push(`${lot.type}: ${lot.weightLb===null?'peso sin desglosar':lot.weightLb+' lb'}`);
+ if(order.roast)lines.push('Tueste: '+order.roast);if(order.grind)lines.push('Molienda: '+order.grind);
+ if(order.packaging){lines.push('Empaque: '+order.packaging.bagType);if(order.packaging.bagType!=='Granel')lines.push('Peso por funda: '+order.packaging.gramsPerBag+' g');if(order.packaging.presentation)lines.push('Empaque / cantidad: '+order.packaging.presentation);}
+ for(const w of order.intake?.weights??[])lines.push(`Después de ${w.stage}: ${w.weightLb} lb`);
+ const weights=order.intake?.weights??[];
+ if(weights.length){const initial=order.weightUnit==='lb'?order.weight:order.weight/0.45359237,last=weights.at(-1).weightLb,diff=initial-last;lines.push(`Diferencia entrada / último peso: ${diff.toFixed(2)} lb (${(diff/initial*100).toFixed(1)}%)`);}
+ if(order.intake?.notes)lines.push('Notas: '+order.intake.notes);if(order.instructions)lines.push('Instrucciones: '+order.instructions);if(order.intake?.observations)lines.push('Observaciones: '+order.intake.observations);
+ lines.push('Identificar saco y botes con este número.','Orden de trabajo. No es una factura.');return lines.filter(Boolean);
+}

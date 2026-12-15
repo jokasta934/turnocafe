@@ -16,7 +16,7 @@ export function createHandler(assets, securityHeaders){
    }
    const path=url.pathname==='/'?'/index.html':url.pathname;
    if(!Object.hasOwn(assets,path))return new Response(request.method==='HEAD'?null:'Not found',{status:404,headers});
-   const asset=assets[path];headers.set('Content-Type',asset.type);
+   const asset=assets[path];if(path==='/recepcion-windows.cmd')headers.set('Content-Disposition','attachment; filename=TurnoCafe-Recepcion.cmd');headers.set('Content-Type',asset.type);
    return new Response(request.method==='HEAD'?null:asset.body,{status:200,headers});
   }
  };

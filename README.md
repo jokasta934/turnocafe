@@ -46,3 +46,47 @@ npm audit --audit-level=low
 ```
 
 Las pruebas incluyen separación entre dueños, rechazo de solicitudes sin sesión, CSRF, límites de cuerpo y frecuencia, validación, reintentos, versiones y estados. Consulta [SECURITY.md](SECURITY.md) para el alcance y los límites.
+
+
+## Recepción e impresión Epson en Windows
+
+Se guardan pedidos con teléfono, fecha de ingreso, café bola/lavado/honey/verde,
+pesos por tipo, servicios, tueste, empaque, notas y observaciones. Los nuevos
+pedidos usan libras por defecto; los anteriores conservan sus kilos. Los pesos
+posteriores son opcionales y siempre se registran en libras. Los datos se guardan
+en la base central antes de solicitar impresión.
+
+En **Mi negocio → Impresión en recepción** se puede elegir 80 o 58 mm, activar
+impresión al enviar y probar el recibo. Cada tarjeta permite abrir su recibo de
+nuevo sin crear otro pedido. Cambios de estado, sondeos y ediciones no imprimen
+automáticamente. El indicador de revisión pendiente es local a esa computadora;
+no es una cola de impresión central ni una confirmación de salida de papel.
+
+### Preparación de recepción
+
+1. Abrir el sitio en Chrome con la cuenta autorizada. Hoy el acceso sigue siendo
+   del dueño; todavía no existe una cuenta limitada independiente para recepción.
+2. Descargar **Descargar acceso para Windows** desde Mi negocio. El archivo
+   `recepcion-windows.cmd` abre el sitio en un perfil de Chrome exclusivo.
+3. Ejecutar el acceso y elegir **1 (configuración)**. Iniciar sesión en ese perfil,
+   abrir Mi negocio, elegir el ancho real del rollo y pulsar **Probar recibo**.
+4. Pulsar **Imprimir recibo**, seleccionar la cola Epson que ya imprime en esa
+   computadora y ajustar el tamaño del papel en el controlador (rollo 80/58 mm),
+   escala 100%, sin encabezados ni pies de Chrome. Confirmar que sale bien.
+5. Cerrar la ventana de recepción, volver a ejecutar el acceso y elegir
+   **2 (impresión automática)**. Este modo usa `--kiosk-printing` en ese perfil.
+   No cambia la configuración del programa de facturación ni las preferencias
+   globales de Windows. Si Chrome conserva procesos del perfil en segundo plano,
+   cerrar ese perfil antes de cambiar de modo.
+6. Crear un pedido de prueba y pulsar **Enviar pedido e imprimir**. Revisar el
+   papel. Si falla o se cancela, abrir **Recibo → Imprimir recibo**; no volver a
+   registrar el pedido. Probar también el programa habitual de facturación.
+
+La recepción debe mantener internet para guardar; un fallo de red no debe
+mostrarse como guardado. Los reintentos usan el mismo identificador del formulario.
+No hay instalación remota ni prueba física realizada en la Epson de la fábrica:
+la aplicación solo puede solicitar impresión a Chrome, no certificar que salió
+el papel ni detectar que la Epson está desconectada o sin papel. En Chrome normal
+se abre el diálogo de impresión; el modo automático requiere abrir el acceso
+especial después de configurar y probar la Epson. Tablet y televisor siguen con
+la actualización periódica existente, sin nueva vinculación de dispositivos.

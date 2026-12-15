@@ -15,3 +15,5 @@ coverage/
 dist/server/
 dist/.openai/
 .local/
+
+.codex-attachments/
