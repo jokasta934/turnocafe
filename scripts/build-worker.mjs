@@ -4,9 +4,11 @@ for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css'
 const headers=Object.fromEntries(readFileSync('dist/_headers','utf8').split('\n').filter(line=>line.startsWith('  ')).map(line=>{const at=line.indexOf(':');return [line.slice(0,at).trim(),line.slice(at+1).trim()];}));
 mkdirSync('dist/server',{recursive:true});mkdirSync('dist/.openai',{recursive:true});
 const domain=readFileSync('dist/domain.js','utf8').replace(/export /g,'');
-const api=readFileSync('worker/api.js','utf8').replace(/^import .*;\n/,'').replace(/export /g,'');
-const worker=readFileSync('worker/index.js','utf8').replace(/^import .*;\n/,'');
-writeFileSync('dist/server/index.js',domain+'\n'+api+'\n'+worker+'\nexport default createHandler('+JSON.stringify(assets)+','+JSON.stringify(headers)+');\n');
+// Modules are concatenated into one scope, so top-level names must stay unique across these files.
+const source=file=>readFileSync(file,'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'');
+const modules=['worker/store.js','worker/d1-store.js','worker/api.js'].map(source).join('\n');
+const worker=source('worker/index.js');
+writeFileSync('dist/server/index.js',domain+'\n'+modules+'\n'+worker+'\nexport default createHandler('+JSON.stringify(assets)+','+JSON.stringify(headers)+');\n');
 const path='.openai/hosting.json';const manifest=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{};
 if(manifest.static)throw Error('Remove the obsolete static hosting configuration before building the server.');
 writeFileSync('dist/.openai/hosting.json',JSON.stringify(manifest,null,2)+'\n');
