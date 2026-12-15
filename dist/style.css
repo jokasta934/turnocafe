@@ -44,3 +44,5 @@ dialog[data-closing]::backdrop{animation:backdrop-exit 160ms ease both}
  #print-area .receipt-paper{padding:2mm;font:10pt/1.35 Consolas,monospace;max-width:100%}
  #print-area .receipt-paper h3{font-size:13pt}#print-area p{break-inside:avoid;margin:2mm 0}
 }
+
+#tv-sync{font-size:14px;color:#b8d5af;max-width:300px;line-height:1.5}#tv-sync.sync-warning{color:#ffd196}.tv-screen>header>div:last-child{flex-wrap:wrap;justify-content:flex-end}@media(max-width:560px){#tv-sync{font-size:12px;max-width:180px}}

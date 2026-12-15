@@ -44,6 +44,8 @@ document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('can
 }));
 try{const raw=localStorage.getItem(STORAGE_KEY);if(raw){legacyOrders=readOrders(raw);}}catch{storageBlocked=true;}
 let draftRequestId=null,lastSavedOrder=null,printAfterSave=null,receiptOrder=null;
+let ordersEpoch=0,ordersLoading=null,syncTimer=null,syncFailures=0,lastSyncAt=null;
+const tvRequested=new URL(location.href).searchParams.get('pantalla')==='tv';
 const current=()=>demo?demoOrders:orders;
 const pad=n=>String(n).padStart(2,'0');const dateInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const number=o=>String(o.number).padStart(3,'0');
@@ -66,27 +68,66 @@ async function api(path,options={}){
  const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
  const data=await response.json();if(!response.ok){if(response.status===401)showAccess('Tu sesión terminó. Inicia sesión otra vez.');throw Error(data.error||'No se pudo completar la operación.');}return data;
 }
-function showAccess(message){receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Turno Café · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
-async function loadOrders(){const data=await api('/api/orders');if(!validOrders(data.orders))throw Error('La respuesta del servidor no es válida.');orders=data.orders;$('#load-error').hidden=true;render();}
+function showAccess(message){ordersEpoch++;clearTimeout(syncTimer);$('#tv-screen').hidden=true;$('.app').inert=false;$('.sidebar').inert=false;receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Turno Café · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
+function syncStatus(message,failed=false){
+ $('#tv-sync').textContent=message;$('#tv-sync').classList.toggle('sync-warning',failed);
+}
+async function loadOrders(){
+ if(ordersLoading)return ordersLoading;
+ const expectedOwner=ownerUser,expectedBusiness=business?.id,epoch=ordersEpoch;
+ ordersLoading=(async()=>{
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+   const data=await api('/api/orders',{signal:controller.signal});
+   if(ownerUser!==expectedOwner||business?.id!==expectedBusiness||epoch!==ordersEpoch)return;
+   if(!validOrders(data.orders))throw Error('La respuesta del servidor no es válida.');
+   lastSyncAt=new Date();syncFailures=0;$('#load-error').hidden=true;
+   const changed=JSON.stringify(orders)!==JSON.stringify(data.orders);
+   if(changed){const previous=new Set(orders.map(o=>o.id));orders=data.orders;render();
+    if(!$('#tv-screen').hidden)document.querySelectorAll('#tv-grid [data-order-id]').forEach(card=>{if(!previous.has(card.dataset.orderId))revealSurface(card,{duration:360});});
+   }
+   syncStatus('Actualizado '+lastSyncAt.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' · conexión automática');
+  }finally{clearTimeout(timeout);}
+ })();
+ try{await ordersLoading;}finally{ordersLoading=null;}
+}
+function scheduleSync(delay=2000){clearTimeout(syncTimer);syncTimer=setTimeout(syncOrders,delay);}
+async function syncOrders(){
+ if(!ownerUser||!business){return;}
+ // The TV keeps receiving while a reception form in another tab is open.
+ if(demo||saving||document.querySelector('dialog[open]')||(document.hidden&&$('#tv-screen').hidden)){scheduleSync();return;}
+ try{await loadOrders();}catch(error){
+  syncFailures++;syncStatus(navigator.onLine?'No se pudo actualizar · reintentando':'Sin conexión · mostrando últimos pedidos',true);
+  $('#load-error').hidden=false;$('#load-error').textContent='No se pudo actualizar. Conservamos los últimos pedidos y volveremos a intentar automáticamente.';
+ }
+ if(ownerUser&&business)scheduleSync(Math.min(15000,2000*2**Math.min(syncFailures,3)));
+}
+window.addEventListener('online',()=>{syncStatus('Reconectando…');scheduleSync(0);});
+window.addEventListener('offline',()=>syncStatus('Sin conexión · mostrando últimos pedidos',true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleSync(0);});
+window.addEventListener('focus',()=>scheduleSync(0));
+const orderChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('turnocafe.order-changes'):null;
+if(orderChannel)orderChannel.onmessage=event=>{if(event.data?.businessId===business?.id)scheduleSync(0);};
 function applyBusiness(value){business=value;$('#business-name').textContent=value.name;$('#breadcrumb-business').textContent=value.name;document.title=`${value.name} · Turno Café`;}
 async function bootstrap(){
  try{const data=await api('/api/bootstrap');ownerUser=data.user;localPreview=data.localPreview;$('#owner-email').textContent=data.user.email;$('#local-banner').hidden=!localPreview;$('#access-screen').hidden=true;
-  if(!data.business){openBusiness(true);return;}applyBusiness(data.business);$('#owner-shell').hidden=false;revealSurface($('.app'));await loadOrders();
- }catch(error){if(!ownerUser)showAccess(error.message);else{$('#load-error').hidden=false;$('#load-error').textContent=error.message;}}
+  if(!data.business){openBusiness(true);return;}applyBusiness(data.business);$('#owner-shell').hidden=false;revealSurface($('.app'));await loadOrders();if(tvRequested)tvMode(true);scheduleSync();
+ }catch(error){if(!ownerUser)showAccess(error.message);else{$('#load-error').hidden=false;$('#load-error').textContent=error.message;scheduleSync();}}
 }
 async function persist(next){
+ ordersEpoch++;
  if(!validOrders(next)||new TextEncoder().encode(JSON.stringify(next)).byteLength>MAX_STORAGE_BYTES){toast('Revisa los datos y los límites del cuaderno.');return false;}
  if(demo){lastSavedOrder=next.find(o=>JSON.stringify(o)!==JSON.stringify(demoOrders.find(x=>x.id===o.id)));demoOrders=next;return true;}
  try{
   const changed=next.filter(o=>JSON.stringify(o)!==JSON.stringify(orders.find(old=>old.id===o.id)));
   if(changed.length!==1)throw Error('Guarda un pedido por vez.');const record=changed[0],existing=orders.find(o=>o.id===record.id);
   const result=await api(existing?`/api/orders/${record.id}`:'/api/orders',{method:existing?'PUT':'POST',headers:existing?{}:{'Idempotency-Key':record.id},body:JSON.stringify(record)});
-  if(!validOrders([result.order]))throw Error('La respuesta del servidor no es válida.');lastSavedOrder=result.order;orders=orders.some(o=>o.id===result.order.id)?orders.map(o=>o.id===result.order.id?result.order:o):[...orders,result.order];return true;
+  if(!validOrders([result.order]))throw Error('La respuesta del servidor no es válida.');lastSavedOrder=result.order;orderChannel?.postMessage({businessId:business.id});orders=orders.some(o=>o.id===result.order.id)?orders.map(o=>o.id===result.order.id?result.order:o):[...orders,result.order];return true;
  }catch(error){toast(error.message);try{await loadOrders();}catch{}return false;}
 }
 function openBusiness(first=false){$('#legacy-export').hidden=!legacyOrders.length;$('#business-title').textContent=first?'Registra tu negocio':'Datos del negocio';$('#business-input').value=business?.name??'';$('#owner-name-input').value=business?.ownerName??'';$('#receipt-input').value=business?.receiptDetails??'';$('#business-close').hidden=first;$('#business-error').textContent='';openDialog($('#business-dialog'));}
 $('#legacy-export').onclick=()=>{const url=URL.createObjectURL(new Blob([toCSV(legacyOrders)],{type:'text/csv;charset=utf-8;'}));const link=document.createElement('a');link.href=url;link.download='turnocafe-respaldo-anterior.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('#business-form').addEventListener('submit',async event=>{event.preventDefault();$('#business-save').disabled=true;try{const data=await api('/api/business',{method:'PUT',body:JSON.stringify({name:$('#business-input').value.trim(),ownerName:$('#owner-name-input').value.trim(),receiptDetails:$('#receipt-input').value.trim()})});applyBusiness(data.business);closeDialog($('#business-dialog'));$('#owner-shell').hidden=false;revealSurface($('.app'));await loadOrders();toast('Datos del negocio guardados.');}catch(error){$('#business-error').textContent=error.message;}finally{$('#business-save').disabled=false;}});
+$('#business-form').addEventListener('submit',async event=>{event.preventDefault();$('#business-save').disabled=true;try{const data=await api('/api/business',{method:'PUT',body:JSON.stringify({name:$('#business-input').value.trim(),ownerName:$('#owner-name-input').value.trim(),receiptDetails:$('#receipt-input').value.trim()})});applyBusiness(data.business);closeDialog($('#business-dialog'));$('#owner-shell').hidden=false;revealSurface($('.app'));await loadOrders();if(tvRequested)tvMode(true);scheduleSync();toast('Datos del negocio guardados.');}catch(error){$('#business-error').textContent=error.message;}finally{$('#business-save').disabled=false;}});
 $('#business-dialog').addEventListener('cancel',event=>{if(!business)event.preventDefault();});$('#business-close').onclick=()=>closeDialog($('#business-dialog'));$('#business-nav').onclick=()=>openBusiness();$('#mobile-business').onclick=()=>openBusiness();$('#devices-nav').onclick=()=>openDialog($('#devices-dialog'));$('#devices-close').onclick=()=>closeDialog($('#devices-dialog'));
 $('#signout').onclick=async()=>{try{if(localPreview){await api('/api/local-logout',{method:'POST'});showAccess('Sesión local cerrada.');}else location.assign('/signout-with-chatgpt?return_to=%2F');}catch(error){toast(error.message);}};
 const loopback=['127.0.0.1','localhost','[::1]'].includes(location.hostname);$('#local-login').hidden=!loopback;$('#signin-link').hidden=loopback;$('#local-login').onclick=async()=>{try{await api('/api/local-login',{method:'POST'});await bootstrap();}catch(error){$('#access-message').textContent=error.message;}};
@@ -112,13 +153,13 @@ $('#grams-per-bag').addEventListener('input',()=>updateGramsChoice());
 document.querySelectorAll('[name="services"]').forEach(el=>el.addEventListener('change',()=>{updateServiceFields();$('#form-error').textContent='';}));
 function card(o,tv=false){
  const article=node('article','order-card'),content=node('div','card-content'),top=node('div','card-top');
- top.append(node('span','order-number',`#${number(o)}`),node('span',`status-badge ${o.status}`,statuses[o.status]));
+ article.dataset.orderId=o.id;top.append(node('span','order-number',`#${number(o)}`),node('span',`status-badge ${o.status}`,statuses[o.status]));
  const service=node('div','service-line');service.append(node('b','',o.service));if(o.weight)service.append(node('span','',`· ${o.weight} ${o.weightUnit??'kg'} recibidos`));
  content.append(top,node('h3','',o.client),service,workDetails(o));if(o.instructions)content.append(node('p','instructions',o.instructions));
  const due=node('div','card-due');due.append(node('span','',`◷ ${dueLabel(o)}`));const badge=urgency(o);if(badge)due.append(badge);content.append(due);article.append(content);
  if(!tv){const footer=node('div','card-footer'),edit=node('button','edit-order','Ver / editar');edit.type='button';edit.dataset.edit=o.id;const print=node('button','edit-order','Recibo');print.type='button';print.dataset.print=o.id;footer.append(edit,print);if(o.status==='delivered')footer.append(node('span','delivered-label','✓ Retirado por el cliente'));else{const next=node('button','next-status',`${o.status==='pending'?'Marcar listo para retirar':'Marcar entregado'} →`);next.type='button';next.dataset.next=o.id;footer.append(next);}article.append(footer);}return article;
 }
-function render(){updatePrintRecovery();const data=current(),active=data.filter(o=>o.status!=='delivered');$('#stat-pending').textContent=active.filter(o=>o.status==='pending').length;$('#stat-today').textContent=active.filter(o=>isToday(o)).length;$('#stat-ready').textContent=active.filter(o=>o.status==='ready').length;$('#stat-late').textContent=active.filter(o=>isLate(o)).length;$('#nav-count').textContent=active.length;$('#tab-all').textContent=view==='history'?data.filter(o=>o.status==='delivered').length:active.length;$('#demo-banner').hidden=!demo;$('#demo-button').textContent=demo?'Salir del ejemplo':'Ver ejemplo';$('#footer-note').textContent=demo?'Modo de ejemplo · Los cambios no se guardan.':'Base central · Se actualiza cada 20 segundos.';
+function render(){updatePrintRecovery();const data=current(),active=data.filter(o=>o.status!=='delivered');$('#stat-pending').textContent=active.filter(o=>o.status==='pending').length;$('#stat-today').textContent=active.filter(o=>isToday(o)).length;$('#stat-ready').textContent=active.filter(o=>o.status==='ready').length;$('#stat-late').textContent=active.filter(o=>isLate(o)).length;$('#nav-count').textContent=active.length;$('#tab-all').textContent=view==='history'?data.filter(o=>o.status==='delivered').length:active.length;$('#demo-banner').hidden=!demo;$('#demo-button').textContent=demo?'Salir del ejemplo':'Ver ejemplo';$('#footer-note').textContent=demo?'Modo de ejemplo · Los cambios no se guardan.':'Base central · Actualización automática cada 2 segundos.';
 $('#mobile-history').textContent=view==='history'?'Cuaderno':'Historial';const search=$('#search').value.trim().toLocaleLowerCase('es');let visible=data.filter(o=>view==='history'?o.status==='delivered':o.status!=='delivered').filter(o=>(filter==='all'||(filter==='late'?isLate(o):o.status===filter))&&(!search||`${o.client} ${number(o)} ${o.service} ${o.instructions} ${o.roast??''} ${o.grind??''} ${o.packaging?.bagType??''} ${o.packaging?.gramsPerBag??''} ${o.packaging?.presentation??''}`.toLocaleLowerCase('es').includes(search))).sort((a,b)=>view==='history'?new Date(b.deliveredAt)-new Date(a.deliveredAt):new Date(a.due)-new Date(b.due));$('#list-count').textContent=visible.length;$('#orders-grid').replaceChildren(...visible.map(o=>card(o)));$('#empty-state').hidden=visible.length>0;const filtered=!!search||filter!=='all';$('#empty-title').textContent=filtered?'No encontramos pedidos con ese filtro.':view==='history'?'Aquí quedarán los trabajos entregados.':'Aquí empieza un trabajo más organizado.';$('#empty-description').textContent=filtered?'Prueba otro nombre, número o estado.':view==='history'?'Al confirmar una entrega, el pedido pasa a este historial.':'Registra el primer pedido con sus instrucciones y fecha de retiro.';$('#empty-add').hidden=filtered||view==='history';$('#page-title').textContent=view==='history'?'Cada trabajo tiene su historia.':'Tu negocio, a la vista.';$('#page-subtitle').textContent=view==='history'?'Consulta los trabajos que ya retiraron tus clientes.':'Pedidos, entregas y pendientes bajo tu control.';$('#breadcrumb-view').textContent=view==='history'?'Historial':'Cuaderno de pedidos';$('#list-title').firstChild.textContent=view==='history'?'Trabajos entregados ':'Cuaderno de pedidos ';$('#list-description').textContent=view==='history'?'Las últimas entregas aparecen primero.':'Los próximos retiros aparecen primero.';$('.tabs').hidden=view==='history';document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));
 const tv=active.sort((a,b)=>new Date(a.due)-new Date(b.due));$('#tv-grid').replaceChildren(...(tv.length?tv.map(o=>card(o,true)):[node('h2','','No hay pedidos pendientes. Todo al día.')]));$('#tv-summary').textContent=`${tv.length} trabajos activos · ${tv.filter(o=>isLate(o)).length} con retiro vencido`;$('#tv-demo').textContent=demo?'DATOS DE EJEMPLO':'';}
 function openOrder(id=null,voice=false){stopVoice();editing=id;draftRequestId=id??crypto.randomUUID();$('#order-form').reset();$('.process-weights').open=false;$('#transcript-container').hidden=true;$('#transcript').value='';$('#form-error').textContent='';$('#voice-status').textContent='Revisa siempre los datos antes de confirmar.';const o=id?current().find(x=>x.id===id):null;editingSnapshot=o?JSON.stringify(o):null;$('#dialog-title').textContent=o?`Pedido #${number(o)}`:'Nuevo pedido';if(o){$('#client').value=o.client;document.querySelectorAll('[name="services"]').forEach(el=>el.checked=getServices(o).includes(el.value));$('#roast').value=o.roast??'';$('#grind').value=o.grind??'';const bag=o.packaging?.bagType??'';$('#bag-type').value=bagOptions.includes(bag)?bag:bag?'other':'';$('#custom-bag').value=bagOptions.includes(bag)?'':bag;$('#grams-per-bag').value=o.packaging?.gramsPerBag??'';$('#presentation').value=o.packaging?.presentation??'';$('#weight').value=o.weight??'';$('#instructions').value=o.instructions;$('#due-date').value=o.due.slice(0,10);$('#due-time').value=o.due.slice(11,16);}else{$('#due-date').value=dateInput(new Date());$('#due-time').value='17:00';}$('#weight-unit').value=o?.weightUnit??(o?'kg':'lb');$('#phone').value=o?.intake?.phone??'';$('#received-date').value=o?.intake?.receivedDate??(o?o.createdAt.slice(0,10):dateInput(new Date()));$('#process-notes').value=o?.intake?.notes??'';$('#observations').value=o?.intake?.observations??'';document.querySelectorAll('[name="coffee-type"]').forEach(el=>el.checked=!!o?.intake?.lots?.some(l=>l.type===el.value));document.querySelectorAll('[data-lot-weight]').forEach(el=>el.value=o?.intake?.lots?.find(l=>l.type===el.dataset.lotWeight)?.weightLb??'');document.querySelectorAll('[data-stage]').forEach(el=>el.value=o?.intake?.weights?.find(w=>w.stage===el.dataset.stage)?.weightLb??'');if(o?.roast&&!$('#roast').value){const option=node('option','',o.roast);option.value=o.roast;$('#roast').append(option);$('#roast').value=o.roast;}updateServiceFields();updateGramsChoice();openDialog($('#order-dialog'));if(voice)$('#voice-status').textContent='Pulsa «Dictar» y permite el micrófono. Luego revisa y completa los campos.';}
@@ -136,6 +177,8 @@ $('#export-button').onclick=()=>{if(!current().length){toast('Todavía no hay pe
 let tvTransition=0;
 async function tvMode(on){
  const token=++tvTransition,screen=$('#tv-screen');
+ const url=new URL(location.href);if(on)url.searchParams.set('pantalla','tv');else url.searchParams.delete('pantalla');history.replaceState(null,'',url);
+ if(on&&!demo){syncStatus('Conectando pedidos…');scheduleSync(0);}
  if(on){
   screen.hidden=false;$('.app').inert=true;$('.sidebar').inert=true;
   animateSurface(screen,[{opacity:0,transform:'translateY(12px) scale(.99)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:360});
@@ -148,8 +191,9 @@ async function tvMode(on){
   screen.hidden=true;$('.app').inert=false;$('.sidebar').inert=false;$('#tv-button').focus({preventScroll:true});
  }
 }
+const televisionUrl=new URL(location.href);televisionUrl.search='?pantalla=tv';televisionUrl.hash='';$('#tv-direct-link').href=televisionUrl.href;
 $('#tv-nav').onclick=()=>tvMode(true);$('#tv-button').onclick=()=>tvMode(true);$('#exit-tv').onclick=()=>tvMode(false);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#tv-screen').hidden)tvMode(false);});
 $('#help-button').onclick=()=>openDialog($('#help-dialog'));$('#help-close').onclick=()=>closeDialog($('#help-dialog'));
 function stopVoice(commit=false){const active=recognition;if(active){if(commit)active.onend?.();active.onend=null;active.onresult=null;try{active.stop();}catch{}recognition=null;}$('#dictate').textContent='♩ Dictar';}
 $('#dictate').onclick=()=>{if(recognition){stopVoice(true);return;}const API=window.SpeechRecognition||window.webkitSpeechRecognition;if(!API){$('#voice-status').textContent='Este navegador no ofrece dictado compatible. Puedes escribir el pedido o probar un navegador con reconocimiento de voz.';return;}const r=new API();recognition=r;r.lang='es-EC';r.interimResults=true;r.continuous=false;$('#dictate').textContent='■ Detener';$('#voice-status').textContent='Escuchando… Habla cerca del micrófono. El navegador puede procesar el audio en su servicio de voz.';$('#transcript-container').hidden=false;let finalText='';r.onresult=e=>{let text='';for(let i=0;i<e.results.length;i++)text+=e.results[i][0].transcript+' ';$('#transcript').value=text.trim();finalText=text.trim().slice(0,2000);};r.onerror=e=>{$('#voice-status').textContent=e.error==='not-allowed'?'No se autorizó el micrófono. Puedes escribir el pedido.':e.error==='no-speech'?'No se detectó voz. Acerca el micrófono y vuelve a intentarlo.':'El dictado no pudo completarse. Revisa la conexión o escribe el pedido.';};r.onend=()=>{recognition=null;$('#dictate').textContent='♩ Dictar';if(finalText){$('#instructions').value=[$('#instructions').value.trim(),finalText].filter(Boolean).join('\n').slice(0,2000);$('#voice-status').textContent='Dictado añadido a las instrucciones. Revisa el cliente, peso, servicios, empaque y retiro antes de guardar.';}};try{r.start();}catch{recognition=null;$('#dictate').textContent='♩ Dictar';$('#voice-status').textContent='No se pudo iniciar el micrófono. Puedes escribir los datos.';}};
-let alerted=new Set();function clock(){const now=new Date();$('#today').textContent=now.toLocaleDateString('es-EC',{weekday:'long',day:'numeric',month:'long'});$('#tv-clock').textContent=now.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit',hour12:false});}setInterval(clock,1000);setInterval(()=>{render();if(demo)return;const needs=orders.filter(o=>o.status!=='delivered'&&new Date(o.due)-new Date()<3600000&&!alerted.has(o.id+o.due+o.status));if(needs.length){needs.forEach(o=>alerted.add(o.id+o.due+o.status));toast(`${needs.length} pedido(s) con retiro próximo o vencido. Revisa la pantalla de pendientes.`);}},60000);clock();render();bootstrap();setInterval(()=>{if(ownerUser&&business&&!demo&&!document.hidden&&!saving&&!document.querySelector('dialog[open]'))loadOrders().catch(error=>{$('#load-error').hidden=false;$('#load-error').textContent=error.message;});},20000);
+let alerted=new Set();function clock(){const now=new Date();$('#today').textContent=now.toLocaleDateString('es-EC',{weekday:'long',day:'numeric',month:'long'});$('#tv-clock').textContent=now.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit',hour12:false});}setInterval(clock,1000);setInterval(()=>{render();if(demo)return;const needs=orders.filter(o=>o.status!=='delivered'&&new Date(o.due)-new Date()<3600000&&!alerted.has(o.id+o.due+o.status));if(needs.length){needs.forEach(o=>alerted.add(o.id+o.due+o.status));toast(`${needs.length} pedido(s) con retiro próximo o vencido. Revisa la pantalla de pendientes.`);}},60000);clock();render();bootstrap();

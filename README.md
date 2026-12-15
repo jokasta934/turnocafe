@@ -90,3 +90,22 @@ el papel ni detectar que la Epson está desconectada o sin papel. En Chrome norm
 se abre el diálogo de impresión; el modo automático requiere abrir el acceso
 especial después de configurar y probar la Epson. Tablet y televisor siguen con
 la actualización periódica existente, sin nueva vinculación de dispositivos.
+
+
+## Actualización automática de TV
+
+El enlace `?pantalla=tv` abre directamente el televisor después de iniciar sesión.
+Recepción y TV consultan la misma base por negocio. Cada pantalla consulta cambios
+cada 2 segundos, sin recargar la página ni volver a imprimir. No se reconstruyen
+las tarjetas si los pedidos no cambiaron. Un aviso en la TV muestra la última
+actualización o la pérdida de conexión; se conserva la última lista y se reintenta
+con espera progresiva de hasta 15 segundos. Al recuperar internet o volver a la
+ventana, se intenta actualizar inmediatamente. La latencia normal es de unos 2
+segundos más el tiempo de red: es sondeo automático, no WebSockets.
+
+En pestañas del mismo navegador, BroadcastChannel solicita una consulta inmediata
+cuando otra pestaña guarda un cambio; no transmite datos de clientes. En equipos
+separados cada pantalla consulta la base central. Los formularios abiertos conservan
+sus datos y se mantiene la protección de versiones para conflictos. Todavía se
+requiere la cuenta autorizada en los dispositivos; no se ha implementado un código
+de vinculación con permisos exclusivos de lectura para el televisor.
