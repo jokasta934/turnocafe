@@ -1,4 +1,4 @@
-# Turno Café · Panel del dueño
+# Atempo · Panel del dueño
 
 Aplicación web para administrar trabajos de tostaduría. Incluye acceso del dueño, datos del negocio, pedidos, estados, historial y exportación. El [sitio publicado](https://turno-cafe-tostaduria.vasquezjokasta11.chatgpt.site) conserva acceso privado para la cuenta autorizada.
 
@@ -109,3 +109,32 @@ separados cada pantalla consulta la base central. Los formularios abiertos conse
 sus datos y se mantiene la protección de versiones para conflictos. Todavía se
 requiere la cuenta autorizada en los dispositivos; no se ha implementado un código
 de vinculación con permisos exclusivos de lectura para el televisor.
+
+
+## Directorio de clientes
+
+Atempo dispone de clientes por negocio en D1 (`tc_customers`). El código `CL-000001`
+se deriva de una clave global INTEGER PRIMARY KEY AUTOINCREMENT; se asigna en la
+base, no depende del nombre ni del celular, no se reutiliza y permanece al editar.
+Las coincidencias de nombre normalizado + celular normalizado dentro de un negocio
+se reutilizan; mismo nombre con distinto celular permite fichas separadas. Dos
+personas con exactamente el mismo nombre y celular comparten la ficha en esta
+versión, por lo que recepción debe revisar esas coincidencias.
+
+Clientes permite buscar por nombre, código o celular, editar preferencias y crear
+un pedido con la ficha seleccionada. La casilla explícita del pedido guarda como
+habituales los servicios y especificaciones revisados, sin copiar peso ni fecha.
+Nombre, teléfono, instrucciones y código quedan como copia histórica en el pedido.
+Los pedidos anteriores no se enlazan automáticamente por semejanza de nombres.
+
+La importación de bases previas admite **CSV UTF-8 exportado desde Excel**, con
+selección de columnas de nombre/celular, revisión y confirmación. No se abre XLSX
+nativo en esta versión. Las columnas de celular deben guardarse como texto para no
+perder ceros ni convertir números a notación científica. Hasta 5000 filas y 2 MB
+por archivo; los lotes de 20 se validan antes de guardar. Reimportar coincidencias
+exactas no cambia los códigos ni sobrescribe preferencias. Si un lote falla,
+pueden reintentarse las filas revisadas sin duplicar los lotes ya guardados.
+
+Los cuadernos y el Excel real de Lojanías aún no se han recibido/importado. No se
+incluyen datos reales de clientes en el repositorio. La interfaz y recibos usan
+Atempo; el enlace y repositorio conservan su dirección actual para continuidad.

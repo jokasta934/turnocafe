@@ -1,3 +1,4 @@
+import {customerKey,customerCode,validateCustomer} from '../dist/customers.js';
 import {validOrders,validateWork,serviceLabel,MAX_ORDERS} from '../dist/domain.js';
 const limit=16000;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -12,13 +13,23 @@ async function body(request){
  try{const value=JSON.parse(new TextDecoder().decode(bytes));if(!value||Array.isArray(value)||typeof value!=='object')throw Error();return value;}catch{throw fail(400,'El formulario no tiene un formato válido.');}
 }
 function orderData(input){
- const clean={client:input.client,weight:input.weight,weightUnit:input.weightUnit??'kg',...(input.intake!==undefined?{intake:input.intake}:{}),services:input.services,service:serviceLabel(Array.isArray(input.services)?input.services:[]),instructions:input.instructions??'',due:input.due,roast:input.roast??'',grind:input.grind??'',packaging:null};
+ const clean={client:input.client,weight:input.weight,weightUnit:input.weightUnit??'kg',...(input.intake!==undefined?{intake:input.intake}:{}),services:input.services,service:serviceLabel(Array.isArray(input.services)?input.services:[]),instructions:input.instructions??'',due:input.due,roast:input.roast??'',grind:input.grind??'',packaging:null,...(input.customerId!==undefined?{customerId:input.customerId}:{})};
+ if(clean.customerId!==undefined&&!key(clean.customerId))throw fail(422,'El identificador de cliente no es válido.');
  if(Array.isArray(clean.services)&&clean.services.includes('Empaquetar'))clean.packaging=input.packaging?{bagType:input.packaging.bagType,gramsPerBag:input.packaging.gramsPerBag,presentation:input.packaging.presentation??''}:null;
  const error=validateWork(clean);if(error)throw fail(422,error);
  if(!validOrders([{...clean,id:'validated-order',number:1,status:'pending',createdAt:new Date().toISOString()}]))throw fail(422,'Revisa los datos y la fecha de retiro.');
  return clean;
 }
 function fromRow(row){return {...JSON.parse(row.payload),id:row.id,number:row.number,status:row.status,version:row.version,createdAt:row.created_at,...(row.ready_at?{readyAt:row.ready_at}:{}),...(row.delivered_at?{deliveredAt:row.delivered_at}:{})};}
+function customerFromRow(row){return {id:row.id,code:customerCode(row.number),name:row.name,phone:row.phone,preferences:row.preferences,defaults:JSON.parse(row.defaults_json),version:row.version};}
+function customerInsert(DB,businessId,input){return DB.prepare('INSERT INTO tc_customers(id,business_id,name,phone,match_key,preferences,defaults_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id,match_key) DO NOTHING').bind(crypto.randomUUID(),businessId,input.name.trim(),(input.phone??'').trim(),customerKey(input.name,input.phone??''),input.preferences??'',JSON.stringify(input.defaults??{}),new Date().toISOString(),new Date().toISOString());}
+async function ensureCustomer(DB,businessId,input){const error=validateCustomer(input);if(error)throw fail(422,error);await customerInsert(DB,businessId,input).run();return customerFromRow(await DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND match_key=?').bind(businessId,customerKey(input.name,input.phone??'')).first());}
+async function attachCustomer(DB,businessId,order){
+ let customer;
+ if(order.customerId){const row=await DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(businessId,order.customerId).first();if(!row)throw fail(422,'El cliente seleccionado no pertenece a este negocio.');customer=customerFromRow(row);}
+ else customer=await ensureCustomer(DB,businessId,{name:order.client,phone:order.intake?.phone??''});
+ order.customerId=customer.id;order.customerCode=customer.code;
+}
 export async function handleApi(request,env,headers){
  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...Object.fromEntries(headers),'Content-Type':'application/json; charset=utf-8','Vary':'Cookie','Cache-Control':'no-store'}});
  try{
@@ -40,6 +51,26 @@ export async function handleApi(request,env,headers){
    business=await env.DB.prepare('SELECT * FROM tc_businesses WHERE owner_id=?').bind(ownerId).first();return json({business:publicBusiness(business)});
   }
   if(!business)throw fail(409,'Primero registra los datos de tu negocio.');
+  if(url.pathname==='/api/customers'&&request.method==='GET'){
+   const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página de clientes no válida.');const rows=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? ORDER BY number LIMIT 500 OFFSET ?').bind(business.id,offset).all();return json({customers:rows.results.map(customerFromRow),hasMore:rows.results.length===500});
+  }
+  if(url.pathname==='/api/customers'&&request.method==='POST')return json({customer:await ensureCustomer(env.DB,business.id,await body(request))},201);
+  if(url.pathname==='/api/customers/import'&&request.method==='POST'){
+   const input=await body(request);if(!Array.isArray(input.customers)||!input.customers.length||input.customers.length>20)throw fail(422,'Envía de 1 a 20 clientes por lote.');
+   for(const item of input.customers){const error=validateCustomer(item);if(error)throw fail(422,error);}
+   const results=await env.DB.batch(input.customers.map(item=>customerInsert(env.DB,business.id,item)));
+   const created=results.reduce((n,r)=>n+(r.meta.changes||0),0);return json({created,skipped:input.customers.length-created});
+  }
+  const customerMatch=url.pathname.match(/^\/api\/customers\/([a-zA-Z0-9-]{8,100})$/);
+  if(customerMatch&&request.method==='PUT'){
+   const input=await body(request),error=validateCustomer(input);if(error)throw fail(422,error);
+   if(!Number.isSafeInteger(input.version))throw fail(422,'Falta la versión de la ficha.');
+   const existing=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(business.id,customerMatch[1]).first();if(!existing)throw fail(404,'No se encontró el cliente.');
+   const duplicate=await env.DB.prepare('SELECT id FROM tc_customers WHERE business_id=? AND match_key=? AND id<>?').bind(business.id,customerKey(input.name,input.phone??''),customerMatch[1]).first();if(duplicate)throw fail(409,'Ya existe una ficha con ese nombre y celular.');
+   const result=await env.DB.prepare('UPDATE tc_customers SET name=?,phone=?,match_key=?,preferences=?,defaults_json=?,version=version+1,updated_at=? WHERE business_id=? AND id=? AND version=?').bind(input.name.trim(),(input.phone??'').trim(),customerKey(input.name,input.phone??''),input.preferences??'',JSON.stringify(input.defaults??{}),new Date().toISOString(),business.id,customerMatch[1],input.version).run();
+   if(!result.meta.changes)throw fail(409,'La ficha cambió en otro equipo. Vuelve a abrirla.');
+   return json({customer:customerFromRow(await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(business.id,customerMatch[1]).first())});
+  }
   if(url.pathname==='/api/orders'&&request.method==='GET'){
    const rows=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? ORDER BY number DESC LIMIT ?').bind(business.id,MAX_ORDERS).all();return json({orders:rows.results.map(fromRow)});
   }
@@ -47,6 +78,7 @@ export async function handleApi(request,env,headers){
    const requestKey=request.headers.get('idempotency-key');if(!key(requestKey))throw fail(400,'Falta el identificador de la operación.');
    const input=orderData(await body(request));
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(existing)return json({order:fromRow(existing)});
+   await attachCustomer(env.DB,business.id,input);
    const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM tc_orders WHERE business_id=?').bind(business.id).first();if(count.count>=MAX_ORDERS)throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.');
    const now=new Date().toISOString(),id=crypto.randomUUID();
    await env.DB.batch([
@@ -59,7 +91,7 @@ export async function handleApi(request,env,headers){
   if(match&&request.method==='PUT'){
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
    const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
-   const clean=orderData(input),status=input.status??existing.status;
+   const clean=orderData(input);if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
    if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
    const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.ready_at,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.delivered_at;

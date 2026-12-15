@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Turno Cafe: separate Chrome profile; no passwords or tokens in this file.
+rem Atempo: separate Chrome profile; no passwords or tokens in this file.
 set "TC_CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist "%TC_CHROME%" set "TC_CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if not exist "%TC_CHROME%" set "TC_CHROME=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
@@ -9,7 +9,7 @@ if not exist "%TC_CHROME%" (
  pause
  exit /b 1
 )
-echo TURNO CAFE - RECEPCION
+echo ATEMPO - RECEPCION
 echo Primero prueba la Epson y el ancho del rollo desde Mi negocio.
 echo Este acceso usa un perfil exclusivo con impresion automatica.
 echo Cierra la ventana de recepcion antes de cambiar de modo.
