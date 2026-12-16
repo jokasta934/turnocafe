@@ -175,3 +175,35 @@ para cobro (lb)" edita ese mismo registro, sin duplicarlo entre los pesos de pro
 Los pedidos creados antes de esta corrección conservan sus tarifas, pero si no
 tienen peso trillado ahora muestran precio incompleto hasta registrar ese peso.
 No se inventa ni se rellena automáticamente con el peso recibido.
+
+
+## App instalable y equipos de recepción
+
+Atempo incluye manifest, iconos propios (180/192/512), instrucciones de instalación
+para Safari en iPhone y Chrome/Edge en Windows, y un service worker sin caché de
+páginas ni API. Instalar no autentica ni habilita registros sin conexión. La
+impresión silenciosa de Epson sigue requiriendo el acceso Windows especial.
+
+El dueño puede generar códigos de 8 dígitos, vigencia 5 minutos, de un solo uso.
+La vinculación crea un permiso revocable de recepción por 90 días. El servidor
+almacena SHA-256 del código y del token aleatorio de 256 bits; la cookie de
+producción es __Host-atempo_device, Secure, HttpOnly, SameSite=Strict, Path=/.
+Los intentos de canje se limitan por IP y las mutaciones comprueban Origin.
+Recepción puede consultar/registrar/editar pedidos y clientes, y usar la impresión;
+no puede cambiar tarifas, modificar el negocio, importar bases ni generar códigos.
+Los permisos se verifican en API incluso si hay identidad de dueño en el navegador.
+Usar un perfil exclusivo de recepción, sin iniciar sesión en la cuenta del dueño.
+
+Las cuentas de dueño nuevas sin negocio existente se rechazan en producción;
+no hay registro público de empresas ni acceso automático por iniciar sesión.
+Los tests crean negocios solo con LOCAL_PREVIEW, variable exclusiva del servidor.
+
+**Activación pendiente:** el sitio conserva su audiencia privada de Sites. Ese
+filtro exige la cuenta autorizada antes de llegar a la pantalla de vinculación.
+Se implementó y probó el flujo por código localmente; para que funcione en Windows
+sin iniciar sesión de ChatGPT hay que autorizar que la pantalla de entrada sea
+accesible sin ese filtro. Los datos permanecen protegidos por la autenticación de
+Atempo y sus permisos de servidor. No se ha cambiado la audiencia del alojamiento
+sin aprobación del dueño. Tras aprobarlo, cambiar la audiencia por herramientas
+Sites, retirar el aviso de activación pendiente, publicar, verificar anónimo=401,
+cuenta desconocida=403 y equipo vinculado=reception con administración=403.

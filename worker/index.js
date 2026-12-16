@@ -16,8 +16,8 @@ export function createHandler(assets, securityHeaders){
    }
    const path=url.pathname==='/'?'/index.html':url.pathname;
    if(!Object.hasOwn(assets,path))return new Response(request.method==='HEAD'?null:'Not found',{status:404,headers});
-   const asset=assets[path];if(path==='/recepcion-windows.cmd')headers.set('Content-Disposition','attachment; filename=Atempo-Recepcion.cmd');headers.set('Content-Type',asset.type);
-   return new Response(request.method==='HEAD'?null:asset.body,{status:200,headers});
+   const asset=assets[path];if(path==='/sw.js')headers.set('Service-Worker-Allowed','/');if(path==='/recepcion-windows.cmd')headers.set('Content-Disposition','attachment; filename=Atempo-Recepcion.cmd');headers.set('Content-Type',asset.type);
+   return new Response(request.method==='HEAD'?null:asset.encoding==='base64'?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body,{status:200,headers});
   }
  };
 }

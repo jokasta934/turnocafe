@@ -8,7 +8,7 @@ function req(path,owner='owner-one',method='GET',data,extra={}){
  return new Request(origin+path,{method,headers,...(data!==undefined?{body:JSON.stringify(data)}:{})});
 }
 const payload={client:'Cliente de prueba',weight:10,services:['Moler','Empaquetar'],grind:'Fina',roast:'',packaging:{bagType:'Negra pequeña',gramsPerBag:350,presentation:''},instructions:'Mantener identificado',due:'2026-12-20T16:00'};
-async function setup(t){const DB=localDatabase();t.after(()=>DB.close());const api=r=>handleApi(r,{DB},new Headers());for(const owner of ['owner-one','owner-two'])assert.equal((await api(req('/api/business',owner,'PUT',{name:owner}))).status,200);return api;}
+async function setup(t){const DB=localDatabase();t.after(()=>DB.close());const api=r=>handleApi(r,{DB,LOCAL_PREVIEW:true},new Headers());for(const owner of ['owner-one','owner-two'])assert.equal((await api(req('/api/business',owner,'PUT',{name:owner}))).status,200);return api;}
 test('sin sesión no se devuelve el negocio ni los pedidos',async t=>{const api=await setup(t);assert.equal((await api(req('/api/bootstrap',null))).status,401);assert.equal((await api(req('/api/orders',null))).status,401);});
 test('cada dueño solo consulta y modifica pedidos de su negocio',async t=>{
  const api=await setup(t);const made=await api(req('/api/orders','owner-one','POST',payload,{'Idempotency-Key':'test-order-001'}));assert.equal(made.status,201);const {order}=await made.json();

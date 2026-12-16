@@ -52,3 +52,5 @@ dialog[data-closing]::backdrop{animation:backdrop-exit 160ms ease both}
 .price-panel{padding:18px;background:#f2f7ec;border:1px solid #d6e4c9;border-radius:10px;margin:20px 0}.price-panel .price-panel{margin:0;padding:0;border:0}.price-panel h3{font-size:17px;margin:0 0 12px}.price-line{display:flex;justify-content:space-between;gap:18px;padding-top:12px;font-size:15px}.price-total{font-size:21px;font-weight:700;border-top:1px solid #cddbbf;margin:18px 0 8px;padding-top:15px}.price-pending{font-size:14px;color:#935025;line-height:1.7}.price-card{font-size:15px;font-weight:650;color:var(--green);margin:15px 0 0}.price-settings{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}.price-settings>p{font-size:14px;line-height:1.7}.price-settings .button{margin-top:18px}
 
 .billing-weight{display:block;margin:22px 0 0;font-weight:650;padding:16px;border:1px solid #c9dabc;border-radius:9px;background:#f6faf1}
+
+.pair-code{font:700 32px ui-monospace,monospace;letter-spacing:5px;color:var(--green);text-align:center}.access-card>#pair-access{margin-top:14px;line-height:1.6}.standalone-app body{padding-bottom:env(safe-area-inset-bottom)}

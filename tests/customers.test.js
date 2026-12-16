@@ -4,7 +4,7 @@ import {handleApi} from '../worker/api.js';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {parseCustomerCSV,customerKey} from '../dist/customers.js';
 import {receiptLines} from '../dist/domain.js';
-async function setup(t){const DB=localDatabase();t.after(()=>DB.close());const api=async(path,method='GET',data,owner='owner-one',extra={})=>handleApi(new Request('https://test.local'+path,{method,headers:{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@test.local',Origin:'https://test.local','Content-Type':'application/json',...extra},...(data?{body:JSON.stringify(data)}:{})}),{DB},new Headers());for(const owner of ['owner-one','owner-two'])await api('/api/business','PUT',{name:owner},owner);return api;}
+async function setup(t){const DB=localDatabase();t.after(()=>DB.close());const api=async(path,method='GET',data,owner='owner-one',extra={})=>handleApi(new Request('https://test.local'+path,{method,headers:{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@test.local',Origin:'https://test.local','Content-Type':'application/json',...extra},...(data?{body:JSON.stringify(data)}:{})}),{DB,LOCAL_PREVIEW:true},new Headers());for(const owner of ['owner-one','owner-two'])await api('/api/business','PUT',{name:owner},owner);return api;}
 test('códigos únicos globales, estables al editar y aislados por negocio',async t=>{
  const api=await setup(t),payload={name:'María Pérez',phone:'0991234567',preferences:'Molienda fina'};
  const [a,b]=await Promise.all([api('/api/customers','POST',payload),api('/api/customers','POST',payload)]);const one=(await a.json()).customer,two=(await b.json()).customer;assert.equal(one.id,two.id);assert.match(one.code,/^CL-\d{6,}$/);

@@ -19,7 +19,7 @@ test('pesos desglosados deben sumar el total y los procesos no pueden repetirse'
 });
 test('guardar y reintentar conserva la ficha sin duplicar pedidos; editar no convierte libras en kilos',async t=>{
  const DB=localDatabase();t.after(()=>DB.close());const request=(path,method,data,key)=>new Request('https://test.local'+path,{method,headers:{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@test.local',Origin:'https://test.local','Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},...(data?{body:JSON.stringify(data)}:{})});
- const api=(p,m,d,k)=>handleApi(request(p,m,d,k),{DB},new Headers());
+ const api=(p,m,d,k)=>handleApi(request(p,m,d,k),{DB,LOCAL_PREVIEW:true},new Headers());
  assert.equal((await api('/api/business','PUT',{name:'Mi fábrica'})).status,200);
  const first=await api('/api/orders','POST',order,'reception-submit-001');assert.equal(first.status,201);const saved=(await first.json()).order;
  const retry=(await (await api('/api/orders','POST',order,'reception-submit-001')).json()).order;assert.equal(saved.id,retry.id);assert.equal(saved.weightUnit,'lb');assert.deepEqual(saved.intake,intake);
