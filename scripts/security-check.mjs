@@ -19,6 +19,6 @@ if(/@import|https?:\/\//.test(readFileSync('dist/style.css','utf8')))failures.pu
 const html=readFileSync('dist/index.html','utf8');
 if(!html.includes('Content-Security-Policy')||/\bon\w+\s*=|javascript:/i.test(html))failures.push('Política CSP ausente o controlador en línea');
 const pkg=JSON.parse(readFileSync('package.json','utf8'));
-const reviewed={dependencies:{'@block65/webcrypto-web-push':'2.0.0','better-auth':'1.7.30'},devDependencies:{esbuild:'0.28.2',wrangler:'4.174.0'}};
+const reviewed={dependencies:{'@block65/webcrypto-web-push':'2.0.0','better-auth':'1.7.30'},devDependencies:{esbuild:'0.28.2',miniflare:'5.20261210.0',wrangler:'4.174.0'}};
 for(const kind of ['dependencies','devDependencies'])if(JSON.stringify(pkg[kind]??{})!==JSON.stringify(reviewed[kind]))failures.push('Dependencias fuera de la lista revisada: '+kind);
 if(failures.length){console.error([...new Set(failures)].join('\n'));process.exitCode=1;}else console.log('Sin secretos con los patrones revisados ni operaciones DOM peligrosas. Dependencias fijadas a versiones revisadas; ejecutar npm audit.');

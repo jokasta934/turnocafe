@@ -41,7 +41,7 @@ test('un pedido nuevo crea un aviso por dispositivo del dueño; reintentos y edi
  const [one,two]=await Promise.all([order(),order()]);assert.equal(one.status,201);assert.ok([200,201].includes(two.status));const saved=(await one.json()).order;
  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_deliveries').first()).n,1);assert.equal(pokes.length,1);
  assert.equal((await call('/api/orders/'+saved.id,'PUT',{...saved,instructions:'Nueva indicación'})).status,200);assert.equal(pokes.length,1);
- await deliverPendingPush(env,null,mock);assert.equal(sent.length,1);assert.equal(sent[0].endpoint,subscription.endpoint);assert.equal(sent[0].payload.redirect,'error');assert.equal(sent[0].payload.body.byteLength,4096);assert.ok(sent[0].payload.headers.authorization.startsWith('vapid '));assert.ok(!Buffer.from(sent[0].payload.body).includes(Buffer.from('Cliente privado')));
+ await deliverPendingPush(env,null,mock);assert.equal(sent.length,1);assert.equal(sent[0].endpoint,subscription.endpoint);assert.equal(sent[0].payload.redirect,'manual');assert.equal(sent[0].payload.body.byteLength,4096);assert.ok(sent[0].payload.headers.authorization.startsWith('vapid '));assert.ok(!Buffer.from(sent[0].payload.body).includes(Buffer.from('Cliente privado')));
  assert.equal((await DB.prepare('SELECT state FROM tc_push_deliveries').first()).state,'sent');await deliverPendingPush(env,null,mock);assert.equal(sent.length,1);
 });
 test('fallos de envío conservan el pedido y se reintentan; los equipos vencidos se retiran',async t=>{

@@ -16,7 +16,9 @@ export async function sendPush(env,subscription,data,fetcher=fetch){
  if(!configured(env))throw Error('Push configuration missing');
  if(!allowedPushEndpoint(subscription.endpoint))throw Error('Push endpoint rejected');
  const payload=await buildPushPayload({data,options:{ttl:3600,urgency:'high',topic:data.tag?.replace(/[^A-Za-z0-9_-]/g,'').slice(-32)}},{endpoint:subscription.endpoint,expirationTime:null,keys:{p256dh:subscription.p256dh,auth:subscription.auth}},pushKeys(env));
- return fetcher(subscription.endpoint,{...payload,redirect:'error',signal:AbortSignal.timeout(10000)});
+ // Workers requires an additional compatibility flag for redirect:'error'.
+ // Manual mode is supported and never follows a push provider to another host.
+ return fetcher(subscription.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(10000)});
 }
 export async function handlePushApi(request,env,{business,ownerId,input},fetcher=fetch){
  const path=new URL(request.url).pathname;
