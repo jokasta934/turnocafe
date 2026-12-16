@@ -1,0 +1,31 @@
+const box=document.querySelector('#notification-settings'),enable=document.querySelector('#notifications-enable'),test=document.querySelector('#notifications-test'),disable=document.querySelector('#notifications-disable'),status=document.querySelector('#notifications-status');
+const native=document.querySelector('meta[name=atempo-auth]')?.content==='password';
+let owner=false,active=null;
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const supported=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+async function notificationApi(path,body){const response=await fetch('/api/notifications/'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});const data=await response.json();if(!response.ok)throw Error(data.error||'No se pudo completar la operación.');return data;}
+async function registration(){let timer;try{return await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Cierra Atempo, vuelve a abrirla e inténtalo otra vez.')),10000);})]);}finally{clearTimeout(timer);}}
+async function refreshNotifications(){
+ if(!owner||!native)return;box.hidden=false;
+ if(isIOS()&&!installed()){enable.disabled=true;status.textContent='En el iPhone, abre Atempo desde su icono en la pantalla de inicio para activar los avisos.';return;}
+ if(!supported()){enable.disabled=true;status.textContent='Este navegador no admite notificaciones. En iPhone usa Atempo instalada en la pantalla de inicio (iOS 16.4 o posterior).';return;}
+ try{active=await(await registration()).pushManager.getSubscription();let enabled=Boolean(active)&&Notification.permission==='granted';if(enabled)enabled=(await notificationApi('status',{endpoint:active.endpoint})).subscribed;if(!owner)return;enable.hidden=enabled;disable.hidden=!active;test.disabled=!enabled;status.textContent=enabled?'Activadas en este dispositivo.':'Activa los avisos para recibir nuevos pedidos aunque Atempo esté cerrada.';}catch(error){status.textContent=error.message;}
+}
+document.addEventListener('atempo-role',event=>{owner=event.detail==='owner';box.hidden=!owner||!native;if(owner)refreshNotifications();});
+enable.onclick=async()=>{
+ if(!owner||!supported()||(isIOS()&&!installed()))return;
+ // Request permission directly from this tap, before network calls, as iOS requires.
+ const permission=Notification.permission==='default'?Notification.requestPermission():Promise.resolve(Notification.permission);
+ enable.disabled=true;status.textContent='Preparando notificaciones…';
+ try{
+  if(await permission!=='granted')throw Error('No se autorizó el permiso. Puedes cambiarlo en los ajustes de notificaciones del dispositivo.');
+  const config=await notificationApi('config'),reg=await registration();
+  const publicKey=Uint8Array.from(atob(config.publicKey.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+  active=await reg.pushManager.getSubscription()??await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+  await notificationApi('subscribe',{subscription:active.toJSON()});await refreshNotifications();
+ }catch(error){status.textContent=error.message;}finally{enable.disabled=false;}
+};
+test.onclick=async()=>{if(!active)return;test.disabled=true;try{await notificationApi('test',{endpoint:active.endpoint});status.textContent='Prueba enviada. Revisa las notificaciones de este dispositivo.';}catch(error){status.textContent=error.message;}finally{test.disabled=false;}};
+disable.onclick=async()=>{if(!active)return;disable.disabled=true;try{await notificationApi('unsubscribe',{endpoint:active.endpoint});await active.unsubscribe();active=null;await refreshNotifications();status.textContent='Notificaciones desactivadas en este dispositivo.';}catch(error){status.textContent=error.message;}finally{disable.disabled=false;}};
+export async function pauseOwnerPush(){if(!native||!supported())return;try{const reg=await navigator.serviceWorker.getRegistration('/'),subscription=await reg?.pushManager.getSubscription();if(subscription){try{await notificationApi('unsubscribe',{endpoint:subscription.endpoint});}finally{await subscription.unsubscribe();}}}catch{}active=null;owner=false;box.hidden=true;}

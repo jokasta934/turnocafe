@@ -61,6 +61,7 @@ export async function handleApi(request,env,headers){
    business=await resolveOwnerBusiness(env,ownerId,email);return json({business:publicBusiness(business)});
   }
   if(!business)throw fail(409,'Primero registra los datos de tu negocio.');
+  if(url.pathname.startsWith('/api/notifications/')&&env.pushApi)return json(await env.pushApi(request,{business,ownerId,input:write?await body(request):null}));
   if(url.pathname==='/api/devices'&&request.method==='GET'){
    const rows=await env.DB.prepare('SELECT id,label,expires_at,revoked,created_at FROM tc_devices WHERE business_id=? ORDER BY created_at DESC LIMIT 100').bind(business.id).all();return json({devices:rows.results});
   }
@@ -104,9 +105,10 @@ export async function handleApi(request,env,headers){
    const now=new Date().toISOString(),id=crypto.randomUUID();
    await env.DB.batch([
     env.DB.prepare('UPDATE tc_businesses SET next_number=next_number+1 WHERE id=? AND NOT EXISTS(SELECT 1 FROM tc_orders WHERE business_id=? AND request_key=?)').bind(business.id,business.id,requestKey),
-    env.DB.prepare('INSERT INTO tc_orders(id,business_id,number,payload,request_key,created_at,updated_at) SELECT ?,id,next_number-1,?,?,?,? FROM tc_businesses WHERE id=? AND NOT EXISTS(SELECT 1 FROM tc_orders WHERE business_id=? AND request_key=?)').bind(id,JSON.stringify(input),requestKey,now,now,business.id,business.id,requestKey)
+    env.DB.prepare('INSERT INTO tc_orders(id,business_id,number,payload,request_key,created_at,updated_at) SELECT ?,id,next_number-1,?,?,?,? FROM tc_businesses WHERE id=? AND NOT EXISTS(SELECT 1 FROM tc_orders WHERE business_id=? AND request_key=?)').bind(id,JSON.stringify(input),requestKey,now,now,business.id,business.id,requestKey),
+    ...(env.ENQUEUE_PUSH?[env.DB.prepare('INSERT INTO tc_push_deliveries(order_id,subscription_id,next_at) SELECT o.id,s.id,? FROM tc_orders o JOIN tc_push_subscriptions s ON s.business_id=o.business_id WHERE o.id=? ON CONFLICT DO NOTHING').bind(Date.now(),id)]:[])
    ]);
-   const row=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();return json({order:fromRow(row)},201);
+   const row=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(row.id===id&&env.onNewOrder){try{env.onNewOrder(row.id);}catch{}}return json({order:fromRow(row)},201);
   }
   const match=url.pathname.match(/^\/api\/orders\/([a-zA-Z0-9-]{8,100})$/);
   if(match&&request.method==='PUT'){

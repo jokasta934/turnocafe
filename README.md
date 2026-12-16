@@ -268,3 +268,33 @@ vinculada y rechazo de administración desde recepción. La cuenta y los registr
 temporales de verificación se retiraron. El dueño debe completar su activación
 privada; ese enlace y los secretos no se guardan en el repositorio. La publicación
 anterior de Sites sigue separada y no recibió estos cambios de autenticación.
+
+
+## Notificaciones de nuevos pedidos
+
+En la app del dueño: **Mi negocio → Notificaciones de nuevos pedidos → Activar
+notificaciones**, autorizar el permiso y pulsar **Enviar prueba**. En iPhone se
+requiere iOS 16.4 o posterior y abrir Atempo desde su icono en la pantalla de inicio.
+La recepción no puede registrar suscripciones ni enviar pruebas. El permiso se
+activa por dispositivo; no es necesario dejar la app abierta. La entrega y el
+sonido dependen de la conexión y los ajustes de notificaciones/Concentración del SO.
+
+Configurar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` mediante
+`wrangler secret`. Las claves se generan como ECDSA P-256; la pública es el punto
+sin comprimir (65 bytes) y la privada el parámetro `d` del JWK, ambos en base64url.
+El asunto es un origen HTTPS de contacto del servicio. Nunca rotar estas claves
+sin planificar la renovación de las suscripciones. Solo la clave pública se entrega
+al navegador autenticado; endpoints y claves de las suscripciones quedan en D1.
+
+Cada pedido nuevo encola sus entregas dentro de la misma transacción del pedido.
+Una repetición de la operación o una edición no generan otro aviso. El envío se
+inicia con `waitUntil`; un cron por minuto recupera pendientes y arrendamientos
+vencidos, hasta cinco intentos. Una caída del proveedor no convierte en fallido un
+pedido guardado. Los endpoints 404/410 se retiran. Un tag estable reduce avisos
+repetidos si el proveedor aceptó el envío y la respuesta se perdió. No se promete
+entrega exactamente una vez. Los avisos muestran número del pedido, sin nombre,
+celular ni instrucciones del cliente en la pantalla bloqueada.
+
+Las suscripciones se eliminan al desactivarlas desde ese dispositivo, al cerrar
+sesión mediante la app y al recuperar la contraseña. No se cachean pedidos ni
+credenciales; el service worker solo presenta el aviso y abre el cuaderno al tocarlo.
