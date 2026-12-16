@@ -39,9 +39,9 @@ dialog[data-closing]::backdrop{animation:backdrop-exit 160ms ease both}
  body.printing-receipt>*:not(#print-area){display:none!important}
  body.printing-receipt dialog{display:none!important}
  body.printing-receipt dialog::backdrop{display:none!important}
- body.printing-receipt #print-area{display:block!important;margin:0!important;padding:0!important;color:black!important}
+ body.printing-receipt #print-area{display:block!important;box-sizing:border-box;max-width:100%;margin:0!important;padding:0!important;color:black!important}
  #print-area.paper-80{width:72mm}#print-area.paper-58{width:48mm}
- #print-area .receipt-paper{padding:2mm;font:10pt/1.35 Consolas,monospace;max-width:100%}
+ #print-area .receipt-paper{box-sizing:border-box;width:100%;max-width:100%;margin:0;padding:3mm 3mm 4mm 5mm;font:10pt/1.4 Consolas,monospace;overflow-wrap:anywhere}
  #print-area .receipt-paper h3{font-size:13pt}#print-area p{break-inside:avoid;margin:2mm 0}
 }
 
