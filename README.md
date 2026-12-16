@@ -198,12 +198,12 @@ Las cuentas de dueño nuevas sin negocio existente se rechazan en producción;
 no hay registro público de empresas ni acceso automático por iniciar sesión.
 Los tests crean negocios solo con LOCAL_PREVIEW, variable exclusiva del servidor.
 
-**Activación pendiente:** el sitio conserva su audiencia privada de Sites. Ese
-filtro exige la cuenta autorizada antes de llegar a la pantalla de vinculación.
-Se implementó y probó el flujo por código localmente; para que funcione en Windows
-sin iniciar sesión de ChatGPT hay que autorizar que la pantalla de entrada sea
-accesible sin ese filtro. Los datos permanecen protegidos por la autenticación de
-Atempo y sus permisos de servidor. No se ha cambiado la audiencia del alojamiento
-sin aprobación del dueño. Tras aprobarlo, cambiar la audiencia por herramientas
-Sites, retirar el aviso de activación pendiente, publicar, verificar anónimo=401,
-cuenta desconocida=403 y equipo vinculado=reception con administración=403.
+**Acceso por código activado:** la pantalla de entrada del sitio puede abrirse sin
+cuenta de ChatGPT. Clientes, pedidos y administración permanecen protegidos en la
+API por la cuenta del dueño existente o por un permiso de recepción revocable.
+No hay registro público de negocios. El dueño sigue iniciando sesión con su cuenta.
+
+Para autorizar Windows: en el celular del dueño, abrir **Mi negocio → Equipos
+autorizados → Generar código de recepción**. En un perfil exclusivo de Chrome o
+Edge de recepción, abrir Atempo, pulsar **Vincular computadora de recepción** e
+introducir el código antes de cinco minutos. No compartir la cuenta del dueño.
