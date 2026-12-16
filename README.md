@@ -259,3 +259,12 @@ automáticamente. No solicitar contraseñas en el chat.
 El acceso especial de impresión Windows se descarga con la dirección del nuevo
 servidor. Las autorizaciones de dispositivos y apps instaladas en la dirección
 anterior no se transfieren entre dominios: vincular e instalar nuevamente.
+
+
+La publicación independiente está disponible en
+https://atempo.turno-cafe.workers.dev/ . Se verificó en Cloudflare el flujo de
+activación, inicio/cierre de sesión, registro de pedido, consulta desde recepción
+vinculada y rechazo de administración desde recepción. La cuenta y los registros
+temporales de verificación se retiraron. El dueño debe completar su activación
+privada; ese enlace y los secretos no se guardan en el repositorio. La publicación
+anterior de Sites sigue separada y no recibió estos cambios de autenticación.
