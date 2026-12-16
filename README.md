@@ -194,8 +194,9 @@ no puede cambiar tarifas, modificar el negocio, importar bases ni generar códig
 Los permisos se verifican en API incluso si hay identidad de dueño en el navegador.
 Usar un perfil exclusivo de recepción, sin iniciar sesión en la cuenta del dueño.
 
-Las cuentas de dueño nuevas sin negocio existente se rechazan en producción;
-no hay registro público de empresas ni acceso automático por iniciar sesión.
+Las cuentas de dueño nuevas sin negocio existente ni autorización explícita se
+rechazan en producción; no hay registro público de empresas ni acceso automático
+por iniciar sesión.
 Los tests crean negocios solo con LOCAL_PREVIEW, variable exclusiva del servidor.
 
 **Acceso por código activado:** la pantalla de entrada del sitio puede abrirse sin
@@ -207,3 +208,16 @@ Para autorizar Windows: en el celular del dueño, abrir **Mi negocio → Equipos
 autorizados → Generar código de recepción**. En un perfil exclusivo de Chrome o
 Edge de recepción, abrir Atempo, pulsar **Vincular computadora de recepción** e
 introducir el código antes de cinco minutos. No compartir la cuenta del dueño.
+
+Para autorizar otro dueño del mismo negocio, configurar exclusivamente en el
+servidor el secreto `ATEMPO_OWNER_ACCESS`, una lista JSON de objetos con `email`
+y `businessId`. Usar el ID real de un negocio existente. Nunca incluir correos
+reales ni autorizaciones en el código, los archivos estáticos o el repositorio.
+La identidad procede del inicio de sesión de Sites, no de formularios del cliente.
+El primer acceso autorizado vincula el correo con la identidad estable en
+`tc_owner_accounts`; otra cuenta con el mismo correo se rechaza. No se crea un
+negocio nuevo ni se reemplaza el acceso del dueño original. Todas las operaciones
+quedan restringidas al negocio asignado, incluyendo tarifas y equipos. Para
+revocar ese permiso, retirar la entrada del secreto y volver a desplegar. El
+servidor comprueba la autorización en cada solicitud; no basta con una vinculación
+histórica en la base. No hay envío automático de invitaciones por correo.

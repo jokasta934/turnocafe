@@ -1,4 +1,5 @@
 import {readDevice,redeemDevice,createDeviceCode,deviceCookie} from './devices.js';
+import {resolveOwnerBusiness} from './owners.js';
 import {priceCatalog,validatePriceCatalog,calculatePrice} from '../dist/pricing.js';
 import {customerKey,customerCode,validateCustomer} from '../dist/customers.js';
 import {validOrders,validateWork,serviceLabel,MAX_ORDERS} from '../dist/domain.js';
@@ -48,7 +49,7 @@ export async function handleApi(request,env,headers){
   if(device){const allowed=(request.method==='GET'&&['/api/bootstrap','/api/orders','/api/customers'].includes(url.pathname))||(request.method==='POST'&&['/api/orders','/api/customers'].includes(url.pathname))||(request.method==='PUT'&&/^\/api\/(orders|customers)\/[a-zA-Z0-9-]{8,100}$/.test(url.pathname));if(!allowed)throw fail(403,'Este equipo tiene acceso de recepción. La administración corresponde al dueño.');}
   const bucket=Math.floor(Date.now()/60000),rate=await env.DB.prepare('INSERT INTO tc_rate_limits(owner_id,bucket,hits) VALUES(?,?,1) ON CONFLICT(owner_id) DO UPDATE SET bucket=excluded.bucket,hits=CASE WHEN tc_rate_limits.bucket=excluded.bucket THEN tc_rate_limits.hits+1 ELSE 1 END RETURNING hits').bind(ownerId,bucket).first();
   if(rate.hits>180)return new Response(JSON.stringify({error:'Demasiadas solicitudes. Espera un minuto.'}),{status:429,headers:{...Object.fromEntries(headers),'Content-Type':'application/json','Retry-After':'60'}});
-  let business=device?await env.DB.prepare('SELECT * FROM tc_businesses WHERE id=?').bind(device.business_id).first():await env.DB.prepare('SELECT * FROM tc_businesses WHERE owner_id=?').bind(ownerId).first();
+  let business=device?await env.DB.prepare('SELECT * FROM tc_businesses WHERE id=?').bind(device.business_id).first():await resolveOwnerBusiness(env,ownerId,email);
   if(!business&&!env.LOCAL_PREVIEW)throw fail(403,'Esta cuenta no tiene acceso a un negocio autorizado.');
   const publicBusiness=b=>b?{id:b.id,name:b.name,ownerName:b.owner_name,receiptDetails:b.receipt_details,priceCatalog:priceCatalog(JSON.parse(b.price_catalog))}:null;
   if(url.pathname==='/api/bootstrap'&&request.method==='GET')return json({user:{email,role,deviceName:device?.label??null},business:publicBusiness(business),storage:'central',localPreview:env.LOCAL_PREVIEW===true});
@@ -56,8 +57,8 @@ export async function handleApi(request,env,headers){
    const input=await body(request);if(!safeText(input.name,100,true)||!safeText(input.ownerName??'',100)||!safeText(input.receiptDetails??'',500))throw fail(422,'Revisa el nombre del negocio y los datos del recibo.');
    const now=new Date().toISOString();
    if(!business){await env.DB.prepare('INSERT INTO tc_businesses(id,owner_id,name,owner_name,receipt_details,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id) DO NOTHING').bind(crypto.randomUUID(),ownerId,input.name.trim(),(input.ownerName??'').trim(),(input.receiptDetails??'').trim(),now,now).run();}
-   else await env.DB.prepare('UPDATE tc_businesses SET name=?,owner_name=?,receipt_details=?,updated_at=? WHERE id=? AND owner_id=?').bind(input.name.trim(),(input.ownerName??'').trim(),(input.receiptDetails??'').trim(),now,business.id,ownerId).run();
-   business=await env.DB.prepare('SELECT * FROM tc_businesses WHERE owner_id=?').bind(ownerId).first();return json({business:publicBusiness(business)});
+   else await env.DB.prepare('UPDATE tc_businesses SET name=?,owner_name=?,receipt_details=?,updated_at=? WHERE id=?').bind(input.name.trim(),(input.ownerName??'').trim(),(input.receiptDetails??'').trim(),now,business.id).run();
+   business=await resolveOwnerBusiness(env,ownerId,email);return json({business:publicBusiness(business)});
   }
   if(!business)throw fail(409,'Primero registra los datos de tu negocio.');
   if(url.pathname==='/api/devices'&&request.method==='GET'){
@@ -68,7 +69,7 @@ export async function handleApi(request,env,headers){
   if(revoke&&request.method==='POST'){await env.DB.prepare('UPDATE tc_devices SET revoked=1 WHERE business_id=? AND id=?').bind(business.id,revoke[1]).run();return json({ok:true});}
   if(url.pathname==='/api/prices'&&request.method==='PUT'){
    const input=await body(request);if(!validatePriceCatalog(input.catalog))throw fail(422,'Las tarifas deben ser centavos enteros o quedar pendientes.');
-   await env.DB.prepare('UPDATE tc_businesses SET price_catalog=?,updated_at=? WHERE id=? AND owner_id=?').bind(JSON.stringify(priceCatalog(input.catalog)),new Date().toISOString(),business.id,ownerId).run();return json({catalog:priceCatalog(input.catalog)});
+   await env.DB.prepare('UPDATE tc_businesses SET price_catalog=?,updated_at=? WHERE id=?').bind(JSON.stringify(priceCatalog(input.catalog)),new Date().toISOString(),business.id).run();return json({catalog:priceCatalog(input.catalog)});
   }
   if(url.pathname==='/api/customers'&&request.method==='GET'){
    const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página de clientes no válida.');const rows=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? ORDER BY number LIMIT 500 OFFSET ?').bind(business.id,offset).all();return json({customers:rows.results.map(customerFromRow),hasMore:rows.results.length===500});
