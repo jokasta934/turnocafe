@@ -2,6 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 const assets={};
 for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
 for(const size of [180,192,512])assets['/icons/atempo-'+size+'.png']={type:'image/png',body:readFileSync('dist/icons/atempo-'+size+'.png').toString('base64'),encoding:'base64'};
+if(process.env.ATEMPO_BUILD_TARGET==='cloudflare')assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-auth" content="password"></head>').replace('id="signin-link"','hidden id="signin-link"');
 const headers=Object.fromEntries(readFileSync('dist/_headers','utf8').split('\n').filter(line=>line.startsWith('  ')).map(line=>{const at=line.indexOf(':');return [line.slice(0,at).trim(),line.slice(at+1).trim()];}));
 mkdirSync('dist/server',{recursive:true});mkdirSync('dist/.openai',{recursive:true});
 const pricing=readFileSync('dist/pricing.js','utf8').replace(/export /g,'');

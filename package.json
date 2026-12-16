@@ -6,9 +6,17 @@
     "dev": "npm run build && node scripts/dev-server.mjs",
     "check": "node --check dist/app.js && node --check dist/install.js && node --check dist/sw.js && node --check worker/owners.js && node --check worker/devices.js && node --check dist/dom.js && node --check dist/customers.js && node --check dist/pricing.js && node --check worker/index.js && node --check worker/api.js && node --test tests/*.test.js",
     "security": "node scripts/security-check.mjs --history",
-    "build": "node scripts/build-worker.mjs"
+    "build": "node scripts/build-worker.mjs",
+    "build:cloudflare": "node scripts/build-cloudflare.mjs"
   },
   "engines": {
     "node": ">=24 <25"
+  },
+  "dependencies": {
+    "better-auth": "1.7.30"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "wrangler": "4.174.0"
   }
 }

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "atempo",
+  "main": ".cloudflare-build/index.js",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {"APP_ORIGIN": "https://atempo.YOUR_SUBDOMAIN.workers.dev"},
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "atempo",
+    "database_id": "00000000-0000-4000-8000-000000000000",
+    "migrations_dir": "drizzle"
+  }]
+}

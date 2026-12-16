@@ -221,3 +221,41 @@ quedan restringidas al negocio asignado, incluyendo tarifas y equipos. Para
 revocar ese permiso, retirar la entrada del secreto y volver a desplegar. El
 servidor comprueba la autorización en cada solicitud; no basta con una vinculación
 histórica en la base. No hay envío automático de invitaciones por correo.
+
+
+## Despliegue independiente en Cloudflare
+
+La publicación nueva usa `npm run build:cloudflare` y `worker/cloudflare.js`.
+El archivo `wrangler.example.jsonc` es una plantilla: copiar a
+`wrangler.local.json` (ignorado), configurar el ID de D1 y el origen HTTPS real.
+Esta publicación no utiliza autenticación de Sites: borra toda identidad
+`oai-authenticated-user-*` recibida del navegador y acepta solo sesiones de Atempo
+o permisos revocables de recepción. La versión alojada en Sites se mantiene
+separada; no copiar sus pedidos a la nueva base.
+
+1. Autorizar Wrangler por OAuth con permisos de Workers y D1, sin claves en el repo.
+2. Crear la base D1 y aplicar `drizzle/` con `wrangler d1 migrations apply DB --remote`.
+3. Configurar `APP_ORIGIN` como el origen HTTPS exacto. Guardar por `wrangler secret`
+   `BETTER_AUTH_SECRET` (aleatorio, mínimo 32 caracteres) y `ATEMPO_ACTIVATIONS`.
+4. Una activación contiene `tokenHash`, `email`, `name`, `businessName`, `businessId`
+   y `expiresAt` en milisegundos. `tokenHash` es SHA-256 de `atempo-activate:` seguido
+   de un token aleatorio de 32 bytes codificado como 64 caracteres hexadecimales.
+   Compartir el token únicamente mediante el fragmento `/#activar=TOKEN`; se retira
+   de la dirección al abrirlo y nunca se guarda en archivos ni en el código.
+5. Construir y publicar con `wrangler deploy --config wrangler.local.json`.
+   Comprobar en producción el flujo completo antes de dar por finalizada la migración.
+
+El dueño elige su contraseña (12–128 caracteres). Better Auth gestiona hash scrypt,
+cookies HttpOnly/Secure/SameSite=Strict, sesiones en D1 y cierre de sesión. No hay
+registro público; los endpoints originales de registro de Better Auth no se exponen.
+La activación reserva su hash una sola vez, determina el correo y negocio desde el
+servidor, y crea un negocio vacío. Si una activación falla después de reservarse,
+el administrador debe revisar el estado antes de emitir otro enlace; nunca se
+reutiliza automáticamente un token consumido. Para recuperar una cuenta existente,
+emitir una nueva activación con `mode: "reset"`, el mismo correo y negocio.
+La recuperación cambia la contraseña y revoca sesiones existentes; no envía correos
+automáticamente. No solicitar contraseñas en el chat.
+
+El acceso especial de impresión Windows se descarga con la dirección del nuevo
+servidor. Las autorizaciones de dispositivos y apps instaladas en la dirección
+anterior no se transfieren entre dominios: vincular e instalar nuevamente.

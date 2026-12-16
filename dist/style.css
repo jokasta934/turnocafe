@@ -54,3 +54,5 @@ dialog[data-closing]::backdrop{animation:backdrop-exit 160ms ease both}
 .billing-weight{display:block;margin:22px 0 0;font-weight:650;padding:16px;border:1px solid #c9dabc;border-radius:9px;background:#f6faf1}
 
 .pair-code{font:700 32px ui-monospace,monospace;letter-spacing:5px;color:var(--green);text-align:center}.access-card>#pair-access{margin-top:14px;line-height:1.6}.standalone-app body{padding-bottom:env(safe-area-inset-bottom)}
+
+.access-card form{display:grid;gap:16px;text-align:left}.access-card form label{display:grid;gap:7px;font-size:15px}.access-card form input{box-sizing:border-box;width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:white;font-size:16px;color:var(--ink)}.access-card form input[readonly]{background:var(--bg)}

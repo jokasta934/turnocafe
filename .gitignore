@@ -17,3 +17,8 @@ dist/.openai/
 .local/
 
 .codex-attachments/
+.cloudflare-build/
+.wrangler/
+.dev.vars
+.dev.vars.*
+wrangler.local.json
