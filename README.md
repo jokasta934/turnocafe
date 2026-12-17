@@ -298,3 +298,22 @@ celular ni instrucciones del cliente en la pantalla bloqueada.
 Las suscripciones se eliminan al desactivarlas desde ese dispositivo, al cerrar
 sesión mediante la app y al recuperar la contraseña. No se cachean pedidos ni
 credenciales; el service worker solo presenta el aviso y abre el cuaderno al tocarlo.
+
+
+## Dispositivos de empleados (Android y tablet)
+
+Abrir la dirección de Cloudflare en Chrome, instalar Atempo desde el botón o el
+menú Añadir a pantalla de inicio, y abrir el icono instalado. El empleado pulsa
+**Vincular dispositivo**; el dueño genera un código desde **Mi negocio → Equipos
+autorizados**, con un nombre reconocible (por ejemplo, Celular de fábrica - Juan).
+Cada equipo utiliza su propio código de 8 dígitos, de un solo uso y vigente cinco
+minutos. El dueño puede revocar cada equipo de forma independiente. No se comparte
+su contraseña. Los equipos mantienen permisos operativos de pedidos y clientes;
+no administran tarifas, importaciones, notificaciones del dueño ni otros equipos.
+La etiqueta del dispositivo se muestra en lugar de presentar todos como recepción.
+
+En Android/iPhone/iPad, la impresión automática parte desactivada cuando no existe
+una preferencia guardada. Guardar un pedido desde un móvil con esa opción apagada
+no abre el recibo ni el diálogo de impresión; el recibo sigue disponible manualmente.
+Las preferencias de impresión existentes de Windows se conservan. Los pedidos
+se sincronizan con el dueño y los demás equipos del mismo negocio; requieren internet.
