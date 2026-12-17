@@ -1,7 +1,7 @@
 import legacyWorker from '../dist/server/index.js';
 import {createAtempoAuth} from './auth.js';
 import {handleAccess} from './access.js';
-import {handlePushApi,deliverPendingPush} from './push.js';
+import {handlePushApi,deliverPendingPush,deliverDeviceLinkedPush} from './push.js';
 export default {
  async fetch(request,env,ctx){
   const path=new URL(request.url).pathname;
@@ -17,7 +17,8 @@ export default {
    }catch{return new Response(JSON.stringify({error:'No se pudo comprobar el acceso.'}),{status:503,headers:{...Object.fromEntries(securityHeaders),'Content-Type':'application/json'}});}
   }
   // Do not forward platform owner allowlists or local-preview flags to the API.
-  const response=await legacyWorker.fetch(new Request(request,{headers}),{DB:env.DB,ENQUEUE_PUSH:true,pushApi:(req,access)=>handlePushApi(req,env,access),onNewOrder:orderId=>{const task=deliverPendingPush(env,orderId).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(task);}});
+  const background=task=>{if(ctx?.waitUntil)ctx.waitUntil(task.catch(()=>{}));else task.catch(()=>{});};
+  const response=await legacyWorker.fetch(new Request(request,{headers}),{DB:env.DB,ENQUEUE_PUSH:true,pushApi:(req,access)=>handlePushApi(req,env,access),onNewOrder:orderId=>background(deliverPendingPush(env,orderId)),onDeviceLinked:deviceId=>background(deliverDeviceLinkedPush(env,deviceId))});
   if(path==='/recepcion-windows.cmd'&&response.ok&&request.method==='GET')return new Response((await response.text()).replaceAll('https://turno-cafe-tostaduria.vasquezjokasta11.chatgpt.site',env.APP_ORIGIN),{status:response.status,headers:response.headers});
   return response;
  },

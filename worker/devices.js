@@ -19,9 +19,11 @@ export async function redeemDevice(request,env,input){
  // Both statements run in one transaction; a redeemed code can create only one device.
  await env.DB.batch([
   env.DB.prepare('INSERT INTO tc_devices(id,business_id,label,token_hash,expires_at,created_at) SELECT ?,business_id,label,?,?,? FROM tc_device_codes WHERE code_hash=? AND claimed=0 AND expires_at>?').bind(id,tokenHash,expires,new Date().toISOString(),codeHash,Date.now()),
-  env.DB.prepare('UPDATE tc_device_codes SET claimed=1 WHERE code_hash=? AND EXISTS(SELECT 1 FROM tc_devices WHERE id=?)').bind(codeHash,id)
+  env.DB.prepare('UPDATE tc_device_codes SET claimed=1 WHERE code_hash=? AND EXISTS(SELECT 1 FROM tc_devices WHERE id=?)').bind(codeHash,id),
+  ...(env.ENQUEUE_PUSH?[env.DB.prepare("INSERT INTO tc_push_device_deliveries(device_id,subscription_id,next_at) SELECT d.id,s.id,? FROM tc_devices d JOIN tc_push_subscriptions s ON s.business_id=d.business_id WHERE d.id=? AND s.owner_id NOT LIKE 'device:%' ON CONFLICT DO NOTHING").bind(Date.now(),id)]:[])
  ]);
  const made=await env.DB.prepare('SELECT id FROM tc_devices WHERE id=?').bind(id).first();if(!made)throw deviceFailure(409,'Ese código ya fue utilizado. Genera otro.');
+ if(env.onDeviceLinked){try{env.onDeviceLinked(id);}catch{}}
  return deviceCookie(env,token,90*86400);
 }
 export async function createDeviceCode(DB,businessId,label){

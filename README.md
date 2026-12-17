@@ -205,8 +205,8 @@ API por la cuenta del dueño existente o por un permiso de recepción revocable.
 No hay registro público de negocios. El dueño sigue iniciando sesión con su cuenta.
 
 Para autorizar Windows: en el celular del dueño, abrir **Mi negocio → Equipos
-autorizados → Generar código de recepción**. En un perfil exclusivo de Chrome o
-Edge de recepción, abrir Atempo, pulsar **Vincular computadora de recepción** e
+autorizados → Generar código de vinculación**. En un perfil exclusivo de Chrome o
+Edge de recepción, abrir Atempo, pulsar **Vincular dispositivo** e
 introducir el código antes de cinco minutos. No compartir la cuenta del dueño.
 
 Para autorizar otro dueño del mismo negocio, configurar exclusivamente en el
@@ -272,10 +272,12 @@ anterior de Sites sigue separada y no recibió estos cambios de autenticación.
 
 ## Notificaciones de nuevos pedidos
 
-En la app del dueño: **Mi negocio → Notificaciones de nuevos pedidos → Activar
-notificaciones**, autorizar el permiso y pulsar **Enviar prueba**. En iPhone se
+En la app del dueño: **Mi negocio → Notificaciones → Activar notificaciones**.
+En un equipo vinculado: **Mi dispositivo → Notificaciones → Activar
+notificaciones**. Autorizar el permiso y pulsar **Enviar prueba** en cada equipo. En iPhone se
 requiere iOS 16.4 o posterior y abrir Atempo desde su icono en la pantalla de inicio.
-La recepción no puede registrar suscripciones ni enviar pruebas. El permiso se
+Los equipos vinculados solo pueden registrar, consultar, probar o retirar su propia
+suscripción. No pueden administrar la del dueño ni la de otro equipo. El permiso se
 activa por dispositivo; no es necesario dejar la app abierta. La entrega y el
 sonido dependen de la conexión y los ajustes de notificaciones/Concentración del SO.
 
@@ -286,7 +288,8 @@ El asunto es un origen HTTPS de contacto del servicio. Nunca rotar estas claves
 sin planificar la renovación de las suscripciones. Solo la clave pública se entrega
 al navegador autenticado; endpoints y claves de las suscripciones quedan en D1.
 
-Cada pedido nuevo encola sus entregas dentro de la misma transacción del pedido.
+Cada pedido nuevo encola sus entregas al dueño y los equipos vinculados con avisos
+activados dentro de la misma transacción del pedido.
 Una repetición de la operación o una edición no generan otro aviso. El envío se
 inicia con `waitUntil`; un cron por minuto recupera pendientes y arrendamientos
 vencidos, hasta cinco intentos. Una caída del proveedor no convierte en fallido un
@@ -317,3 +320,19 @@ una preferencia guardada. Guardar un pedido desde un móvil con esa opción apag
 no abre el recibo ni el diálogo de impresión; el recibo sigue disponible manualmente.
 Las preferencias de impresión existentes de Windows se conservan. Los pedidos
 se sincronizan con el dueño y los demás equipos del mismo negocio; requieren internet.
+
+
+Al canjear un código válido se encola un aviso de nuevo dispositivo exclusivamente
+para las suscripciones del dueño del mismo negocio. Se confirma la creación del
+equipo y el consumo del código antes de iniciar el envío; las entregas se guardan
+en `tc_push_device_deliveries` dentro de esa transacción. El aviso incluye el
+nombre del equipo y no contiene códigos, tokens ni claves. Generar un código sin
+canjearlo no notifica. Se reutiliza el envío cifrado y la recuperación por cron,
+con un máximo de cinco intentos por suscripción.
+
+Revocar o desvincular un equipo elimina sus suscripciones y entregas pendientes.
+Antes de enviar pedidos se retiran las de equipos vencidos y se vuelve a validar
+la vigencia del destinatario. Los equipos no reciben avisos de nuevas vinculaciones.
+Cerrar la app conserva los avisos; cerrar sesión o desvincularla los desactiva en
+ese dispositivo. Las notificaciones del dueño ya activadas siguen vigentes sin
+rotar claves ni pedir un permiso nuevo.

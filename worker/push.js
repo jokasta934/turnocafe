@@ -30,7 +30,7 @@ export async function handlePushApi(request,env,{business,ownerId,input},fetcher
  if(path==='/api/notifications/subscribe'&&request.method==='POST'){
   const value=await validateSubscription(input.subscription);
   const existing=await env.DB.prepare('SELECT id,business_id,owner_id FROM tc_push_subscriptions WHERE endpoint=?').bind(value.endpoint).first();
-  if(existing&&(existing.business_id!==business.id||existing.owner_id!==ownerId))throw pushFailure(409,'Este navegador está vinculado a otra cuenta. Desactiva sus notificaciones antes de cambiar de dueño.');
+  if(existing&&(existing.business_id!==business.id||existing.owner_id!==ownerId))throw pushFailure(409,'Este navegador está vinculado a otra cuenta o dispositivo. Desactiva sus notificaciones antes de cambiar de acceso.');
   const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM tc_push_subscriptions WHERE business_id=? AND owner_id=?').bind(business.id,ownerId).first();if(!existing&&count.count>=10)throw pushFailure(422,'Se alcanzó el límite de dispositivos de notificaciones.');
   const result=await env.DB.prepare('INSERT INTO tc_push_subscriptions(id,business_id,owner_id,endpoint,p256dh,auth,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth WHERE tc_push_subscriptions.business_id=excluded.business_id AND tc_push_subscriptions.owner_id=excluded.owner_id').bind(crypto.randomUUID(),business.id,ownerId,value.endpoint,value.p256dh,value.auth,new Date().toISOString()).run();if(!result.meta.changes)throw pushFailure(409,'No se pudo vincular este navegador.');
   return {ok:true};
@@ -46,15 +46,31 @@ export async function handlePushApi(request,env,{business,ownerId,input},fetcher
  }
  throw pushFailure(404,'Operación de notificaciones no disponible.');
 }
-export async function deliverPendingPush(env,orderId=null,fetcher=fetch){
- if(!configured(env))return;
- const now=Date.now(),rows=await env.DB.prepare("SELECT d.order_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,o.number FROM tc_push_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_orders o ON o.id=d.order_id WHERE d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.order_id=?) ORDER BY d.next_at LIMIT 20").bind(now,now,orderId,orderId).all();
+async function removeExpiredDeviceSubscriptions(env){
+ await env.DB.prepare("DELETE FROM tc_push_subscriptions WHERE owner_id LIKE 'device:%' AND NOT EXISTS(SELECT 1 FROM tc_devices d WHERE 'device:'||d.id=tc_push_subscriptions.owner_id AND d.business_id=tc_push_subscriptions.business_id AND d.revoked=0 AND d.expires_at>?)").bind(Date.now()).run();
+}
+async function deliverQueue(env,table,eventKey,query,parameters,notification,fetcher){
+ const rows=await env.DB.prepare(query).bind(...parameters).all();
  for(const item of rows.results){
-  const claimed=await env.DB.prepare("UPDATE tc_push_deliveries SET state='sending',attempts=attempts+1,lease_until=? WHERE order_id=? AND subscription_id=? AND attempts<5 AND ((state='pending' AND next_at<=?) OR (state='sending' AND lease_until<=?))").bind(Date.now()+60000,item.order_id,item.subscription_id,Date.now(),Date.now()).run();if(!claimed.meta.changes)continue;
+  const claimed=await env.DB.prepare(`UPDATE ${table} SET state='sending',attempts=attempts+1,lease_until=? WHERE ${eventKey}=? AND subscription_id=? AND attempts<5 AND ((state='pending' AND next_at<=?) OR (state='sending' AND lease_until<=?))`).bind(Date.now()+60000,item.event_id,item.subscription_id,Date.now(),Date.now()).run();if(!claimed.meta.changes)continue;
+  // Check the linked device again immediately before sending a queued alert.
+  if(item.owner_id.startsWith('device:')){const valid=await env.DB.prepare('SELECT id FROM tc_devices WHERE id=? AND business_id=? AND revoked=0 AND expires_at>?').bind(item.owner_id.slice(7),item.business_id,Date.now()).first();if(!valid){await env.DB.prepare('DELETE FROM tc_push_subscriptions WHERE id=?').bind(item.subscription_id).run();continue;}}
   let status=0;
-  try{const response=await sendPush(env,item,{title:'Atempo · Nuevo pedido',body:`Se registró el pedido #${String(item.number).padStart(3,'0')}. Abre Atempo para revisar sus instrucciones.`,url:'/',tag:'pedido-'+item.order_id},fetcher);status=response.status;}catch{}
+  try{const response=await sendPush(env,item,notification(item),fetcher);status=response.status;}catch{}
   if([404,410].includes(status)){await env.DB.prepare('DELETE FROM tc_push_subscriptions WHERE id=?').bind(item.subscription_id).run();continue;}
   const success=status>=200&&status<300,retry=!success&&(status===0||status===429||status>=500)&&item.attempts+1<5;
-  await env.DB.prepare('UPDATE tc_push_deliveries SET state=?,next_at=?,lease_until=0 WHERE order_id=? AND subscription_id=?').bind(success?'sent':retry?'pending':'failed',Date.now()+Math.min(3600000,60000*2**item.attempts),item.order_id,item.subscription_id).run();
+  await env.DB.prepare(`UPDATE ${table} SET state=?,next_at=?,lease_until=0 WHERE ${eventKey}=? AND subscription_id=?`).bind(success?'sent':retry?'pending':'failed',Date.now()+Math.min(3600000,60000*2**item.attempts),item.event_id,item.subscription_id).run();
  }
+}
+export async function deliverDeviceLinkedPush(env,deviceId=null,fetcher=fetch){
+ if(!configured(env))return;
+ const now=Date.now();
+ await deliverQueue(env,'tc_push_device_deliveries','device_id',"SELECT d.device_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.label FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_devices e ON e.id=d.device_id WHERE s.owner_id NOT LIKE 'device:%' AND d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.device_id=?) ORDER BY d.next_at LIMIT 20",[now,now,deviceId,deviceId],item=>({title:'Atempo · Nuevo dispositivo',body:`Se vinculó «${item.label}» a tu negocio. Puedes revisar y revocar su acceso en Equipos autorizados.`,url:'/',tag:'equipo-'+item.event_id}),fetcher);
+}
+export async function deliverPendingPush(env,orderId=null,fetcher=fetch){
+ if(!configured(env))return;
+ await removeExpiredDeviceSubscriptions(env);
+ const now=Date.now();
+ await deliverQueue(env,'tc_push_deliveries','order_id',"SELECT d.order_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,o.number FROM tc_push_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_orders o ON o.id=d.order_id WHERE d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.order_id=?) ORDER BY d.next_at LIMIT 20",[now,now,orderId,orderId],item=>({title:'Atempo · Nuevo pedido',body:`Se registró el pedido #${String(item.number).padStart(3,'0')}. Abre Atempo para revisar sus instrucciones.`,url:'/',tag:'pedido-'+item.event_id}),fetcher);
+ if(!orderId)await deliverDeviceLinkedPush(env,null,fetcher);
 }

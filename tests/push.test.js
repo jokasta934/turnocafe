@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
-import {allowedPushEndpoint,handlePushApi,deliverPendingPush} from '../worker/push.js';
+import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush} from '../worker/push.js';
 const b64=value=>Buffer.from(value).toString('base64url');
 async function setup(t){
  const DB=localDatabase();t.after(()=>DB.close());const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
  const env={DB,ENQUEUE_PUSH:true,VAPID_PUBLIC_KEY:b64(Buffer.concat([Buffer.from([4]),Buffer.from(jwk.x,'base64url'),Buffer.from(jwk.y,'base64url')])),VAPID_PRIVATE_KEY:jwk.d,VAPID_SUBJECT:'https://app.test'};
  const sent=[],mock=async(endpoint,payload)=>{sent.push({endpoint,payload});return new Response(null,{status:201});};env.pushApi=(req,access)=>handlePushApi(req,env,access,mock);
- const pokes=[];env.onNewOrder=id=>pokes.push(id);
+ const pokes=[],linked=[];env.onNewOrder=id=>pokes.push(id);env.onDeviceLinked=id=>linked.push(id);
  const call=(path,method='GET',data,owner='owner-one',extra={})=>handleApi(new Request('https://app.test'+path,{method,headers:{...(owner?{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@example.test'}:{}),Origin:'https://app.test','Content-Type':'application/json',...extra},...(data!==undefined?{body:JSON.stringify(data)}:{})}),env,new Headers());
  env.LOCAL_PREVIEW=true;for(const owner of ['owner-one','owner-two'])await call('/api/business','PUT',{name:owner},owner);delete env.LOCAL_PREVIEW;
  const key=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
@@ -16,9 +16,15 @@ async function setup(t){
  const subscribe=(owner='owner-one',value=subscription)=>call('/api/notifications/subscribe','POST',{subscription:value},owner);
  const job={client:'Cliente privado',weight:10,services:['Moler'],due:'2026-12-20T17:00',instructions:'Instrucciones privadas'};
  const order=(requestKey='push-order-one',owner='owner-one')=>call('/api/orders','POST',job,owner,{'Idempotency-Key':requestKey});
- return {DB,env,call,subscribe,subscription,order,sent,mock,pokes};
+ return {DB,env,call,subscribe,subscription,order,sent,mock,pokes,linked};
 }
-test('solo el dueño registra avisos; claves, CSRF y destinos externos se validan',async t=>{
+async function linkDevice(call,label='Celular de fábrica',owner='owner-one'){
+ const code=(await(await call('/api/devices/pair-code','POST',{label},owner)).json()).code;
+ const response=await call('/api/devices/redeem','POST',{code},null);assert.equal(response.status,200);
+ const cookie=response.headers.get('Set-Cookie').split(';')[0],devices=(await(await call('/api/devices','GET',undefined,owner)).json()).devices;
+ return {code,cookie,id:devices.find(device=>device.label===label).id};
+}
+test('se validan autenticación, claves, CSRF y destinos externos sin permitir apropiarse de avisos ajenos',async t=>{
  const {call,subscribe,subscription}=await setup(t);assert.equal((await subscribe()).status,200);
  assert.equal((await call('/api/notifications/config','GET',undefined,null)).status,401);
  assert.equal((await call('/api/notifications/subscribe','POST',{subscription},'owner-one',{Origin:'https://evil.test'})).status,403);
@@ -26,7 +32,7 @@ test('solo el dueño registra avisos; claves, CSRF y destinos externos se valida
  assert.equal((await subscribe('owner-one',{...subscription,keys:{p256dh:'bad',auth:'bad'}})).status,422);
  const code=(await(await call('/api/devices/pair-code','POST',{label:'Recepción'})).json()).code;
  const paired=await call('/api/devices/redeem','POST',{code},null);const cookie=paired.headers.get('Set-Cookie').split(';')[0];
- assert.equal((await call('/api/notifications/subscribe','POST',{subscription},'owner-one',{Cookie:cookie})).status,403);
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription},'owner-one',{Cookie:cookie})).status,409);
 });
 test('las suscripciones se aíslan por negocio y no pueden ser apropiadas por otro dueño',async t=>{
  const {DB,subscribe,call,subscription}=await setup(t);await subscribe();assert.equal((await subscribe('owner-two')).status,409);
@@ -53,4 +59,35 @@ test('fallos de envío conservan el pedido y se reintentan; los equipos vencidos
 test('prueba real usa Web Push cifrado y las entregas tienen un máximo de reintentos',async t=>{
  const {DB,env,subscribe,subscription,call,order,sent}=await setup(t);await subscribe();assert.equal((await call('/api/notifications/test','POST',{endpoint:subscription.endpoint})).status,200);assert.equal(sent.length,1);
  await order();for(let i=0;i<5;i++){await DB.prepare('UPDATE tc_push_deliveries SET next_at=0').run();await deliverPendingPush(env,null,async()=>new Response(null,{status:503}));}const row=await DB.prepare('SELECT * FROM tc_push_deliveries').first();assert.equal(row.attempts,5);assert.equal(row.state,'failed');
+});
+test('equipos vinculados administran solo su suscripción y todos reciben pedidos del negocio',async t=>{
+ const {DB,env,call,subscribe,subscription,order,mock,sent}=await setup(t);await subscribe();
+ const factory=await linkDevice(call),factorySub={...subscription,endpoint:'https://fcm.googleapis.com/fcm/send/factory-test'};
+ assert.equal((await call('/api/notifications/config','GET',undefined,null,{Cookie:factory.cookie})).status,200);
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription:factorySub,ownerId:'owner-one'},null,{Cookie:factory.cookie})).status,200);
+ assert.equal((await DB.prepare('SELECT owner_id FROM tc_push_subscriptions WHERE endpoint=?').bind(factorySub.endpoint).first()).owner_id,'device:'+factory.id);
+ const reception=await linkDevice(call,'Recepción'),receptionSub={...subscription,endpoint:'https://web.push.apple.com/reception-test'};
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription:receptionSub},null,{Cookie:reception.cookie})).status,200);
+ assert.equal((await call('/api/notifications/test','POST',{endpoint:subscription.endpoint},null,{Cookie:factory.cookie})).status,422);
+ assert.equal((await call('/api/notifications/status','POST',{endpoint:subscription.endpoint},null,{Cookie:factory.cookie})).status,200);
+ assert.equal((await call('/api/prices','PUT',{},null,{Cookie:factory.cookie})).status,403);
+ await call('/api/notifications/unsubscribe','POST',{endpoint:subscription.endpoint},null,{Cookie:factory.cookie});assert.ok(await DB.prepare('SELECT id FROM tc_push_subscriptions WHERE endpoint=?').bind(subscription.endpoint).first());
+ await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/other-business'});
+ const saved=(await(await order()).json()).order;assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_deliveries').first()).n,3);
+ await deliverPendingPush(env,saved.id,mock);assert.equal(sent.length,3);assert.deepEqual(new Set(sent.map(item=>item.endpoint)),new Set([subscription.endpoint,factorySub.endpoint,receptionSub.endpoint]));
+ const alerts=await DB.prepare('SELECT s.owner_id FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id').all();assert.equal(alerts.results.length,2);assert.ok(alerts.results.every(row=>row.owner_id==='owner-one'));
+});
+test('un vínculo nuevo avisa solo al dueño una vez, y los reintentos no bloquean la vinculación',async t=>{
+ const {DB,env,call,subscribe,linked,mock,sent}=await setup(t);await subscribe();env.onDeviceLinked=id=>{linked.push(id);throw Error('Wake unavailable');};
+ const device=await linkDevice(call);assert.equal(linked.length,1);assert.equal((await call('/api/devices/redeem','POST',{code:device.code},null)).status,422);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_device_deliveries').first()).n,1);
+ await deliverDeviceLinkedPush(env,device.id,async()=>new Response(null,{status:503}));assert.equal((await DB.prepare('SELECT state FROM tc_push_device_deliveries').first()).state,'pending');
+ await DB.prepare('UPDATE tc_push_device_deliveries SET next_at=0').run();await deliverDeviceLinkedPush(env,device.id,mock);assert.equal(sent.length,1);assert.equal((await DB.prepare('SELECT state FROM tc_push_device_deliveries').first()).state,'sent');await deliverPendingPush(env,null,mock);assert.equal(sent.length,1);
+});
+test('la revocación, vencimiento y desvinculación detienen los avisos de ese equipo',async t=>{
+ const {DB,env,call,subscription,order,mock,sent}=await setup(t);
+ const subscribeDevice=async device=>{const value={...subscription,endpoint:'https://web.push.apple.com/'+device.id};assert.equal((await call('/api/notifications/subscribe','POST',{subscription:value},null,{Cookie:device.cookie})).status,200);};
+ const revoked=await linkDevice(call,'Revocable');await subscribeDevice(revoked);await order();await call('/api/devices/'+revoked.id+'/revoke','POST',{});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_deliveries').first()).n,0);assert.equal((await call('/api/notifications/config','GET',undefined,null,{Cookie:revoked.cookie})).status,401);
+ const expired=await linkDevice(call,'Vencido');await subscribeDevice(expired);const saved=(await(await order('expired-order')).json()).order;await DB.prepare('UPDATE tc_devices SET expires_at=0 WHERE id=?').bind(expired.id).run();await deliverPendingPush(env,saved.id,mock);assert.equal(sent.length,0);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);
+ const logout=await linkDevice(call,'Cerrar sesión');await subscribeDevice(logout);assert.equal((await call('/api/devices/logout','POST',{},null,{Cookie:logout.cookie})).status,200);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);
 });
