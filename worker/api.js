@@ -128,8 +128,15 @@ export async function handleApi(request,env,headers){
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
    if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
    const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.ready_at,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.delivered_at;
-   const result=await env.DB.prepare('UPDATE tc_orders SET payload=?,status=?,version=version+1,updated_at=?,ready_at=?,delivered_at=? WHERE business_id=? AND id=? AND version=?').bind(JSON.stringify(clean),status,now,readyAt,deliveredAt,business.id,match[1],input.version).run();
+   const previous=JSON.parse(existing.payload),newStage=clean.intake?.weights?.some(weight=>!previous.intake?.weights?.some(old=>old.stage===weight.stage));
+   const eventKind=status!==existing.status?status:newStage&&existing.status!=='delivered'?'progress':null,eventId=crypto.randomUUID();
+   const update=env.DB.prepare('UPDATE tc_orders SET payload=?,status=?,version=version+1,updated_at=?,ready_at=?,delivered_at=? WHERE business_id=? AND id=? AND version=?').bind(JSON.stringify(clean),status,now,readyAt,deliveredAt,business.id,match[1],input.version);
+   const results=await env.DB.batch([update,...(env.ENQUEUE_PUSH&&eventKind?[
+    env.DB.prepare('INSERT INTO tc_order_events(id,order_id,order_version,kind,created_at) SELECT ?,id,version,?,? FROM tc_orders WHERE changes()>0 AND business_id=? AND id=? AND version=?').bind(eventId,eventKind,now,business.id,match[1],input.version+1),
+    env.DB.prepare('INSERT INTO tc_push_order_event_deliveries(event_id,subscription_id,next_at) SELECT e.id,s.id,? FROM tc_order_events e JOIN tc_orders o ON o.id=e.order_id JOIN tc_push_subscriptions s ON s.business_id=o.business_id WHERE e.id=? ON CONFLICT DO NOTHING').bind(Date.now(),eventId)
+   ]:[])]),result=results[0];
    if(!result.meta.changes)throw fail(409,'El pedido acaba de cambiar. Actualiza antes de guardarlo.');
+   if(env.ENQUEUE_PUSH&&eventKind&&env.onOrderUpdated){try{env.onOrderUpdated(eventId);}catch{}}
    return json({order:fromRow(await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first())});
   }
   return json({error:'Operación no disponible.'},404);

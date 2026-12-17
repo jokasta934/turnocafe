@@ -55,6 +55,31 @@ try{const raw=localStorage.getItem(STORAGE_KEY);if(raw){legacyOrders=readOrders(
 let draftRequestId=null,lastSavedOrder=null,printAfterSave=null,receiptOrder=null;
 let ordersEpoch=0,ordersLoading=null,syncTimer=null,syncFailures=0,lastSyncAt=null;
 const tvRequested=new URL(location.href).searchParams.get('pantalla')==='tv';
+const notificationOrderId=value=>typeof value==='string'&&/^[a-zA-Z0-9-]{8,100}$/.test(value)?value:null;
+let pendingNotificationOrder=notificationOrderId(new URL(location.href).searchParams.get('pedido')),notificationOrder=null;
+function showPendingNotificationOrder(){
+ if(!pendingNotificationOrder||!ownerUser||!business)return;
+ const id=pendingNotificationOrder;pendingNotificationOrder=null;
+ const url=new URL(location.href);url.searchParams.delete('pedido');history.replaceState(null,'',url);
+ const order=orders.find(item=>item.id===id);
+ if(!order){toast('Este pedido no está disponible con el acceso de este dispositivo.');return;}
+ notificationOrder=id;demo=false;view=order.status==='delivered'?'history':'board';filter='all';$('#search').value='';render();
+ $('#notification-order-title').textContent='Pedido #'+number(order);
+ $('#notification-order-body').replaceChildren(row('Estado',statuses[order.status]),reviewRows(order));
+ const busy=Boolean(document.querySelector('dialog[open]:not(#notification-order-dialog)'));
+ $('#notification-order-edit').disabled=busy;
+ $('#notification-order-hint').hidden=!busy;
+ openDialog($('#notification-order-dialog'));
+}
+$('#notification-order-close').onclick=()=>closeDialog($('#notification-order-dialog'));
+$('#notification-order-edit').onclick=async()=>{const id=notificationOrder;if(!id)return;await closeDialog($('#notification-order-dialog'));if(orders.some(order=>order.id===id))openOrder(id);};
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.data?.type!=='ATEMPO_OPEN_ORDER'||!event.source?.scriptURL)return;
+ const source=new URL(event.source.scriptURL);if(source.origin!==location.origin||source.pathname!=='/sw.js')return;
+ const id=notificationOrderId(event.data.orderId);if(!id)return;pendingNotificationOrder=id;
+ const url=new URL(location.href);url.searchParams.set('pedido',id);history.replaceState(null,'',url);
+ if(ownerUser&&business)loadOrders().catch(()=>toast('No se pudo abrir el pedido. Comprueba la conexión y vuelve a intentarlo.'));
+});
 const current=()=>demo?demoOrders:orders;
 const pad=n=>String(n).padStart(2,'0');const dateInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const number=o=>String(o.number).padStart(3,'0');
@@ -78,7 +103,7 @@ async function api(path,options={}){
  const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
  const data=await response.json();if(!response.ok){if(response.status===401)showAccess('Tu sesión terminó. Inicia sesión otra vez.');throw Error(data.error||'No se pudo completar la operación.');}return data;
 }
-function showAccess(message){customers=[];selectedCustomer=null;customerEditing=null;$('#customers-list').replaceChildren();$('#customer-matches').replaceChildren();$('#customer-history').replaceChildren();ordersEpoch++;clearTimeout(syncTimer);$('#tv-screen').hidden=true;$('.app').inert=false;$('.sidebar').inert=false;receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Atempo · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
+function showAccess(message){notificationOrder=null;$('#notification-order-body').replaceChildren();customers=[];selectedCustomer=null;customerEditing=null;$('#customers-list').replaceChildren();$('#customer-matches').replaceChildren();$('#customer-history').replaceChildren();ordersEpoch++;clearTimeout(syncTimer);$('#tv-screen').hidden=true;$('.app').inert=false;$('.sidebar').inert=false;receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Atempo · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
 function syncStatus(message,failed=false){
  $('#tv-sync').textContent=message;$('#tv-sync').classList.toggle('sync-warning',failed);
 }
@@ -97,6 +122,7 @@ async function loadOrders(){
     if(!$('#tv-screen').hidden)document.querySelectorAll('#tv-grid [data-order-id]').forEach(card=>{if(!previous.has(card.dataset.orderId))revealSurface(card,{duration:360});});
    }
    syncStatus('Actualizado '+lastSyncAt.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' · conexión automática');
+   showPendingNotificationOrder();
   }finally{clearTimeout(timeout);}
  })();
  try{await ordersLoading;}finally{ordersLoading=null;}

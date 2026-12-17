@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
-import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush} from '../worker/push.js';
+import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush,deliverOrderUpdatePush} from '../worker/push.js';
 const b64=value=>Buffer.from(value).toString('base64url');
 async function setup(t){
  const DB=localDatabase();t.after(()=>DB.close());const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
@@ -145,4 +145,41 @@ test('vincular otro equipo avisa al dueño, Android y Windows del mismo negocio'
  await call('/api/devices/'+windows.id+'/revoke','POST',{});
  await DB.prepare('UPDATE tc_devices SET expires_at=0 WHERE id=?').bind(android.id).run();
  await deliverDeviceLinkedPush(env,next.id,mock);assert.equal(sent.length,4);assert.equal(sent.at(-1).endpoint,subscription.endpoint);
+});
+test('listo y entregado avisan una vez a todos los equipos del negocio y rechazan reenvíos obsoletos',async t=>{
+ const {DB,env,call,subscribe,subscription,order,mock,sent}=await setup(t);await subscribe();
+ const android=await linkDevice(call,'Android de producción');
+ const androidSub={...subscription,endpoint:'https://fcm.googleapis.com/fcm/send/order-progress-test'};
+ await call('/api/notifications/subscribe','POST',{subscription:androidSub},null,{Cookie:android.cookie});
+ await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/other-progress-test'});
+ const saved=(await(await order()).json()).order,wakes=[];env.onOrderUpdated=id=>wakes.push(id);
+ const readyResponse=await call('/api/orders/'+saved.id,'PUT',{...saved,status:'ready'},null,{Cookie:android.cookie});assert.equal(readyResponse.status,200);const ready=(await readyResponse.json()).order;
+ assert.equal((await call('/api/orders/'+saved.id,'PUT',{...saved,status:'ready'})).status,409);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,1);assert.equal(wakes.length,1);
+ await deliverOrderUpdatePush(env,wakes[0],mock);assert.deepEqual(new Set(sent.map(s=>s.endpoint)),new Set([subscription.endpoint,androidSub.endpoint]));
+ await deliverOrderUpdatePush(env,wakes[0],mock);assert.equal(sent.length,2);
+ const delivered=await call('/api/orders/'+ready.id,'PUT',{...ready,status:'delivered'});assert.equal(delivered.status,200);
+ await deliverOrderUpdatePush(env,wakes[1],mock);assert.equal(sent.length,4);
+ assert.deepEqual((await DB.prepare('SELECT kind FROM tc_order_events ORDER BY rowid').all()).results.map(e=>e.kind),['ready','delivered']);
+});
+test('registrar un peso de proceso avisa; corregir texto o peso no genera avances duplicados y fallos se reintentan',async t=>{
+ const {DB,env,call,subscribe,order,mock,sent}=await setup(t);await subscribe();let saved=(await(await order()).json()).order;
+ const edit=async changes=>{const r=await call('/api/orders/'+saved.id,'PUT',{...saved,...changes});assert.equal(r.status,200);saved=(await r.json()).order;};
+ await edit({instructions:'Una corrección'});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,0);
+ await edit({intake:{phone:'',receivedDate:'2026-12-17',lots:[],weights:[{stage:'Trillado',weightLb:8}],notes:'',observations:''}});
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,1);
+ await edit({intake:{...saved.intake,weights:[{stage:'Trillado',weightLb:7.5}]}});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,1);
+ await deliverOrderUpdatePush(env,null,async()=>new Response(null,{status:503}));assert.equal((await DB.prepare('SELECT state FROM tc_push_order_event_deliveries').first()).state,'pending');
+ await DB.prepare('UPDATE tc_push_order_event_deliveries SET next_at=0').run();await deliverPendingPush(env,null,mock);
+ assert.equal((await DB.prepare('SELECT state FROM tc_push_order_event_deliveries').first()).state,'sent');
+ assert.equal((await DB.prepare('SELECT kind FROM tc_order_events').first()).kind,'progress');
+});
+test('dos cambios simultáneos de estado generan un solo evento y revocar cancela sus avisos',async t=>{
+ const {DB,env,call,subscription,order,mock,sent}=await setup(t),device=await linkDevice(call,'Equipo de prueba');
+ await call('/api/notifications/subscribe','POST',{subscription},null,{Cookie:device.cookie});
+ const saved=(await(await order()).json()).order;
+ const responses=await Promise.all([call('/api/orders/'+saved.id,'PUT',{...saved,status:'ready'}),call('/api/orders/'+saved.id,'PUT',{...saved,status:'ready'})]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,1);
+ await call('/api/devices/'+device.id+'/revoke','POST',{});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_order_event_deliveries').first()).n,0);
+ await deliverOrderUpdatePush(env,null,mock);assert.equal(sent.length,0);
 });
