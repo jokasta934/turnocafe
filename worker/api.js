@@ -23,7 +23,7 @@ function orderData(input){
  if(!validOrders([{...clean,id:'validated-order',number:1,status:'pending',createdAt:new Date().toISOString()}]))throw fail(422,'Revisa los datos y la fecha de retiro.');
  return clean;
 }
-function fromRow(row){return {...JSON.parse(row.payload),id:row.id,number:row.number,status:row.status,version:row.version,createdAt:row.created_at,...(row.ready_at?{readyAt:row.ready_at}:{}),...(row.delivered_at?{deliveredAt:row.delivered_at}:{})};}
+function fromRow(row){return {...JSON.parse(row.payload),id:row.id,number:row.number,status:row.status,version:row.version,createdAt:row.created_at,...(row.deleted_at?{deletedAt:row.deleted_at}:{}),...(row.ready_at?{readyAt:row.ready_at}:{}),...(row.delivered_at?{deliveredAt:row.delivered_at}:{})};}
 function customerFromRow(row){return {id:row.id,code:customerCode(row.number),name:row.name,phone:row.phone,preferences:row.preferences,defaults:JSON.parse(row.defaults_json),version:row.version};}
 function customerInsert(DB,businessId,input,id){return DB.prepare('INSERT INTO tc_customers(id,business_id,name,phone,match_key,preferences,defaults_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id,match_key) DO NOTHING').bind(id,businessId,input.name.trim(),(input.phone??'').trim(),customerKey(input.name,input.phone??''),input.preferences??'',JSON.stringify(input.defaults??{}),new Date().toISOString(),new Date().toISOString());}
 async function saveCustomers(env,businessId,inputs){
@@ -57,7 +57,7 @@ export async function handleApi(request,env,headers){
   const device=await readDevice(request,env),role=device?'reception':'owner';
   const ownerId=device?'device:'+device.id:request.headers.get('oai-authenticated-user-id'),email=device?'Dispositivo autorizado':request.headers.get('oai-authenticated-user-email');
   if(!device&&(!safeText(ownerId,250,true)||!safeText(email,320,true)))return json({error:'Inicia sesión como dueño o vincula este dispositivo con un código.'},401);
-  if(device){const allowed=(request.method==='GET'&&['/api/bootstrap','/api/orders','/api/customers','/api/notifications/config'].includes(url.pathname))||(request.method==='POST'&&['/api/orders','/api/customers','/api/notifications/status','/api/notifications/subscribe','/api/notifications/unsubscribe','/api/notifications/test'].includes(url.pathname))||(request.method==='PUT'&&/^\/api\/(orders|customers)\/[a-zA-Z0-9-]{8,100}$/.test(url.pathname));if(!allowed)throw fail(403,'Este equipo tiene acceso de recepción. La administración corresponde al dueño.');}
+  if(device){const allowed=(request.method==='GET'&&['/api/bootstrap','/api/orders','/api/customers','/api/notifications/config'].includes(url.pathname))||(request.method==='POST'&&['/api/orders','/api/customers','/api/notifications/status','/api/notifications/subscribe','/api/notifications/unsubscribe','/api/notifications/test'].includes(url.pathname))||(request.method==='PUT'&&/^\/api\/(orders|customers)\/[a-zA-Z0-9-]{8,100}$/.test(url.pathname))||(request.method==='DELETE'&&/^\/api\/orders\/[a-zA-Z0-9-]{8,100}$/.test(url.pathname))||(request.method==='POST'&&/^\/api\/orders\/[a-zA-Z0-9-]{8,100}\/restore$/.test(url.pathname));if(!allowed)throw fail(403,'Este equipo tiene acceso de recepción. La administración corresponde al dueño.');}
   const bucket=Math.floor(Date.now()/60000),rate=await env.DB.prepare('INSERT INTO tc_rate_limits(owner_id,bucket,hits) VALUES(?,?,1) ON CONFLICT(owner_id) DO UPDATE SET bucket=excluded.bucket,hits=CASE WHEN tc_rate_limits.bucket=excluded.bucket THEN tc_rate_limits.hits+1 ELSE 1 END RETURNING hits').bind(ownerId,bucket).first();
   if(rate.hits>180)return new Response(JSON.stringify({error:'Demasiadas solicitudes. Espera un minuto.'}),{status:429,headers:{...Object.fromEntries(headers),'Content-Type':'application/json','Retry-After':'60'}});
   let business=device?await env.DB.prepare('SELECT * FROM tc_businesses WHERE id=?').bind(device.business_id).first():await resolveOwnerBusiness(env,ownerId,email);
@@ -103,7 +103,7 @@ export async function handleApi(request,env,headers){
    return json({customer:customerFromRow(await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(business.id,customerMatch[1]).first())});
   }
   if(url.pathname==='/api/orders'&&request.method==='GET'){
-   const rows=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? ORDER BY number DESC LIMIT ?').bind(business.id,MAX_ORDERS).all();return json({orders:rows.results.map(fromRow)});
+   const includeDeleted=url.searchParams.get('include_deleted')==='1';const rows=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND (?=1 OR deleted_at IS NULL) ORDER BY number DESC LIMIT ?').bind(business.id,includeDeleted?1:0,MAX_ORDERS).all();return json({orders:rows.results.map(fromRow)});
   }
   if(url.pathname==='/api/orders'&&request.method==='POST'){
    const requestKey=request.headers.get('idempotency-key');if(!key(requestKey))throw fail(400,'Falta el identificador de la operación.');
@@ -120,9 +120,25 @@ export async function handleApi(request,env,headers){
    ]);
    const row=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(row.id===id&&env.onNewOrder){try{env.onNewOrder(row.id);}catch{}}return json({order:fromRow(row)},201);
   }
+  const trashMatch=url.pathname.match(/^\/api\/orders\/([a-zA-Z0-9-]{8,100})(\/restore)?$/);
+  if(trashMatch&&((request.method==='DELETE'&&!trashMatch[2])||(request.method==='POST'&&trashMatch[2]))){
+   const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,trashMatch[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
+   const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió. Actualiza antes de continuar.');
+   const restore=Boolean(trashMatch[2]);if(restore?!existing.deleted_at:Boolean(existing.deleted_at))return json({order:fromRow(existing)});
+   const now=new Date().toISOString();
+   const results=await env.DB.batch([
+    env.DB.prepare('UPDATE tc_orders SET deleted_at=?,updated_at=?,version=version+1 WHERE business_id=? AND id=? AND version=?').bind(restore?null:now,now,business.id,existing.id,input.version),
+    ...(!restore?[
+     env.DB.prepare("UPDATE tc_push_deliveries SET state='cancelled' WHERE order_id=? AND state IN ('pending','sending') AND EXISTS(SELECT 1 FROM tc_orders WHERE id=? AND deleted_at IS NOT NULL)").bind(existing.id,existing.id),
+     env.DB.prepare("UPDATE tc_push_order_event_deliveries SET state='cancelled' WHERE event_id IN (SELECT id FROM tc_order_events WHERE order_id=?) AND state IN ('pending','sending') AND EXISTS(SELECT 1 FROM tc_orders WHERE id=? AND deleted_at IS NOT NULL)").bind(existing.id,existing.id)
+    ]:[])
+   ]);
+   if(!results[0].meta.changes)throw fail(409,'El pedido acaba de cambiar. Actualiza antes de continuar.');
+   return json({order:fromRow(await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,existing.id).first())});
+  }
   const match=url.pathname.match(/^\/api\/orders\/([a-zA-Z0-9-]{8,100})$/);
   if(match&&request.method==='PUT'){
-   const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
+   const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');if(existing.deleted_at)throw fail(409,'Restaura el pedido desde Eliminados antes de editarlo.');
    const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
    const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing={version:2,basis:'trillado',catalog:previousPricing?.catalog??priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
