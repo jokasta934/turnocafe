@@ -41,7 +41,7 @@ export async function handlePushApi(request,env,{business,ownerId,input},fetcher
  }
  if(path==='/api/notifications/test'&&request.method==='POST'){
   const subscription=await env.DB.prepare('SELECT * FROM tc_push_subscriptions WHERE endpoint=? AND business_id=? AND owner_id=?').bind(typeof input.endpoint==='string'?input.endpoint:'',business.id,ownerId).first();if(!subscription)throw pushFailure(422,'Activa las notificaciones en este dispositivo primero.');
-  const response=await sendPush(env,subscription,{title:'Atempo',body:'Las notificaciones están activadas. Te avisaremos cuando entre un nuevo pedido.',url:'/',tag:'atempo-test'},fetcher);
+  const response=await sendPush(env,subscription,{title:'Atempo',body:'Las notificaciones están activadas. Te avisaremos de nuevos pedidos y clientes.',url:'/',tag:'atempo-test'},fetcher);
   if(!response.ok){if([404,410].includes(response.status))await env.DB.prepare('DELETE FROM tc_push_subscriptions WHERE id=?').bind(subscription.id).run();throw pushFailure(502,'No se pudo enviar la prueba. Vuelve a activar las notificaciones.');}return {ok:true};
  }
  throw pushFailure(404,'Operación de notificaciones no disponible.');
@@ -67,10 +67,16 @@ export async function deliverDeviceLinkedPush(env,deviceId=null,fetcher=fetch){
  const now=Date.now();
  await deliverQueue(env,'tc_push_device_deliveries','device_id',"SELECT d.device_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.label FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_devices e ON e.id=d.device_id WHERE s.owner_id NOT LIKE 'device:%' AND d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.device_id=?) ORDER BY d.next_at LIMIT 20",[now,now,deviceId,deviceId],item=>({title:'Atempo · Nuevo dispositivo',body:`Se vinculó «${item.label}» a tu negocio. Puedes revisar y revocar su acceso en Equipos autorizados.`,url:'/',tag:'equipo-'+item.event_id}),fetcher);
 }
+export async function deliverCustomerPush(env,eventId=null,fetcher=fetch){
+ if(!configured(env))return;
+ await removeExpiredDeviceSubscriptions(env);
+ const now=Date.now();
+ await deliverQueue(env,'tc_push_customer_deliveries','event_id',"SELECT d.event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.customer_count FROM tc_push_customer_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_customer_events e ON e.id=d.event_id WHERE d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.event_id=?) ORDER BY d.next_at LIMIT 20",[now,now,eventId,eventId],item=>({title:item.customer_count===1?'Atempo · Nuevo cliente':'Atempo · Clientes registrados',body:item.customer_count===1?'Se registró un cliente nuevo con su código único. Abre Atempo para ver su ficha.':`Se registraron ${item.customer_count} clientes con códigos únicos. Abre Atempo para consultar sus fichas.`,url:'/',tag:'clientes-'+item.event_id}),fetcher);
+}
 export async function deliverPendingPush(env,orderId=null,fetcher=fetch){
  if(!configured(env))return;
  await removeExpiredDeviceSubscriptions(env);
  const now=Date.now();
  await deliverQueue(env,'tc_push_deliveries','order_id',"SELECT d.order_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,o.number FROM tc_push_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_orders o ON o.id=d.order_id WHERE d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.order_id=?) ORDER BY d.next_at LIMIT 20",[now,now,orderId,orderId],item=>({title:'Atempo · Nuevo pedido',body:`Se registró el pedido #${String(item.number).padStart(3,'0')}. Abre Atempo para revisar sus instrucciones.`,url:'/',tag:'pedido-'+item.event_id}),fetcher);
- if(!orderId)await deliverDeviceLinkedPush(env,null,fetcher);
+ if(!orderId){await deliverDeviceLinkedPush(env,null,fetcher);await deliverCustomerPush(env,null,fetcher);}
 }

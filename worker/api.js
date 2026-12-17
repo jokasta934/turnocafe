@@ -25,12 +25,23 @@ function orderData(input){
 }
 function fromRow(row){return {...JSON.parse(row.payload),id:row.id,number:row.number,status:row.status,version:row.version,createdAt:row.created_at,...(row.ready_at?{readyAt:row.ready_at}:{}),...(row.delivered_at?{deliveredAt:row.delivered_at}:{})};}
 function customerFromRow(row){return {id:row.id,code:customerCode(row.number),name:row.name,phone:row.phone,preferences:row.preferences,defaults:JSON.parse(row.defaults_json),version:row.version};}
-function customerInsert(DB,businessId,input){return DB.prepare('INSERT INTO tc_customers(id,business_id,name,phone,match_key,preferences,defaults_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id,match_key) DO NOTHING').bind(crypto.randomUUID(),businessId,input.name.trim(),(input.phone??'').trim(),customerKey(input.name,input.phone??''),input.preferences??'',JSON.stringify(input.defaults??{}),new Date().toISOString(),new Date().toISOString());}
-async function ensureCustomer(DB,businessId,input){const error=validateCustomer(input);if(error)throw fail(422,error);await customerInsert(DB,businessId,input).run();return customerFromRow(await DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND match_key=?').bind(businessId,customerKey(input.name,input.phone??'')).first());}
-async function attachCustomer(DB,businessId,order){
+function customerInsert(DB,businessId,input,id){return DB.prepare('INSERT INTO tc_customers(id,business_id,name,phone,match_key,preferences,defaults_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(business_id,match_key) DO NOTHING').bind(id,businessId,input.name.trim(),(input.phone??'').trim(),customerKey(input.name,input.phone??''),input.preferences??'',JSON.stringify(input.defaults??{}),new Date().toISOString(),new Date().toISOString());}
+async function saveCustomers(env,businessId,inputs){
+ const ids=inputs.map(()=>crypto.randomUUID()),eventId=crypto.randomUUID(),DB=env.DB;
+ const statements=inputs.map((input,i)=>customerInsert(DB,businessId,input,ids[i]));
+ if(env.ENQUEUE_PUSH){
+  statements.push(DB.prepare(`INSERT INTO tc_customer_events(id,business_id,customer_count,created_at) SELECT ?,?,COUNT(*),? FROM tc_customers WHERE business_id=? AND id IN (${ids.map(()=>'?').join(',')}) HAVING COUNT(*)>0`).bind(eventId,businessId,new Date().toISOString(),businessId,...ids));
+  statements.push(DB.prepare('INSERT INTO tc_push_customer_deliveries(event_id,subscription_id,next_at) SELECT e.id,s.id,? FROM tc_customer_events e JOIN tc_push_subscriptions s ON s.business_id=e.business_id WHERE e.id=? ON CONFLICT DO NOTHING').bind(Date.now(),eventId));
+ }
+ const results=await DB.batch(statements),created=results.slice(0,inputs.length).reduce((n,r)=>n+(r.meta.changes||0),0);
+ if(created&&env.ENQUEUE_PUSH&&env.onCustomersCreated){try{env.onCustomersCreated(eventId);}catch{}}
+ return {created,skipped:inputs.length-created};
+}
+async function ensureCustomer(env,businessId,input){const error=validateCustomer(input);if(error)throw fail(422,error);await saveCustomers(env,businessId,[input]);return customerFromRow(await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND match_key=?').bind(businessId,customerKey(input.name,input.phone??'')).first());}
+async function attachCustomer(env,businessId,order){
  let customer;
- if(order.customerId){const row=await DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(businessId,order.customerId).first();if(!row)throw fail(422,'El cliente seleccionado no pertenece a este negocio.');customer=customerFromRow(row);}
- else customer=await ensureCustomer(DB,businessId,{name:order.client,phone:order.intake?.phone??''});
+ if(order.customerId){const row=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? AND id=?').bind(businessId,order.customerId).first();if(!row)throw fail(422,'El cliente seleccionado no pertenece a este negocio.');customer=customerFromRow(row);}
+ else customer=await ensureCustomer(env,businessId,{name:order.client,phone:order.intake?.phone??''});
  order.customerId=customer.id;order.customerCode=customer.code;
 }
 export async function handleApi(request,env,headers){
@@ -75,12 +86,11 @@ export async function handleApi(request,env,headers){
   if(url.pathname==='/api/customers'&&request.method==='GET'){
    const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página de clientes no válida.');const rows=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? ORDER BY number LIMIT 500 OFFSET ?').bind(business.id,offset).all();return json({customers:rows.results.map(customerFromRow),hasMore:rows.results.length===500});
   }
-  if(url.pathname==='/api/customers'&&request.method==='POST')return json({customer:await ensureCustomer(env.DB,business.id,await body(request))},201);
+  if(url.pathname==='/api/customers'&&request.method==='POST')return json({customer:await ensureCustomer(env,business.id,await body(request))},201);
   if(url.pathname==='/api/customers/import'&&request.method==='POST'){
    const input=await body(request);if(!Array.isArray(input.customers)||!input.customers.length||input.customers.length>20)throw fail(422,'Envía de 1 a 20 clientes por lote.');
    for(const item of input.customers){const error=validateCustomer(item);if(error)throw fail(422,error);}
-   const results=await env.DB.batch(input.customers.map(item=>customerInsert(env.DB,business.id,item)));
-   const created=results.reduce((n,r)=>n+(r.meta.changes||0),0);return json({created,skipped:input.customers.length-created});
+   return json(await saveCustomers(env,business.id,input.customers));
   }
   const customerMatch=url.pathname.match(/^\/api\/customers\/([a-zA-Z0-9-]{8,100})$/);
   if(customerMatch&&request.method==='PUT'){
@@ -100,7 +110,7 @@ export async function handleApi(request,env,headers){
    const submitted=await body(request),input=orderData(submitted);
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND request_key=?').bind(business.id,requestKey).first();if(existing)return json({order:fromRow(existing)});
    if(submitted.pricing?.catalog&&(!validatePriceCatalog(submitted.pricing.catalog)||JSON.stringify(priceCatalog(submitted.pricing.catalog))!==JSON.stringify(priceCatalog(JSON.parse(business.price_catalog)))))throw fail(409,'Las tarifas cambiaron. Vuelve a revisar el pedido antes de guardar.');
-   await attachCustomer(env.DB,business.id,input);input.pricing={version:2,basis:'trillado',catalog:priceCatalog(JSON.parse(business.price_catalog))};
+   await attachCustomer(env,business.id,input);input.pricing={version:2,basis:'trillado',catalog:priceCatalog(JSON.parse(business.price_catalog))};
    const count=await env.DB.prepare('SELECT COUNT(*) AS count FROM tc_orders WHERE business_id=?').bind(business.id).first();if(count.count>=MAX_ORDERS)throw fail(409,'El negocio alcanzó el límite de pedidos de esta etapa.');
    const now=new Date().toISOString(),id=crypto.randomUUID();
    await env.DB.batch([
@@ -114,7 +124,7 @@ export async function handleApi(request,env,headers){
   if(match&&request.method==='PUT'){
    const existing=await env.DB.prepare('SELECT * FROM tc_orders WHERE business_id=? AND id=?').bind(business.id,match[1]).first();if(!existing)throw fail(404,'No se encontró el pedido.');
    const input=await body(request);if(!Number.isSafeInteger(input.version)||input.version!==existing.version)throw fail(409,'El pedido cambió en otro equipo. Actualiza y vuelve a intentarlo.');
-   const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing={version:2,basis:'trillado',catalog:previousPricing?.catalog??priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env.DB,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
+   const clean=orderData(input);const previousPricing=JSON.parse(existing.payload).pricing;clean.pricing={version:2,basis:'trillado',catalog:previousPricing?.catalog??priceCatalog(JSON.parse(business.price_catalog))};if(clean.customerId)await attachCustomer(env,business.id,clean);else{const previous=JSON.parse(existing.payload);if(previous.customerId){clean.customerId=previous.customerId;clean.customerCode=previous.customerCode;}}const status=input.status??existing.status;
    if(status!==existing.status&&({pending:'ready',ready:'delivered'})[existing.status]!==status)throw fail(422,'El cambio de estado no está permitido.');
    if(!['pending','ready','delivered'].includes(status))throw fail(422,'El estado no es válido.');
    const now=new Date().toISOString(),readyAt=status==='ready'&&existing.status==='pending'?now:existing.ready_at,deliveredAt=status==='delivered'&&existing.status==='ready'?now:existing.delivered_at;

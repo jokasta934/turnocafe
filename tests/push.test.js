@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
-import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush} from '../worker/push.js';
+import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush} from '../worker/push.js';
 const b64=value=>Buffer.from(value).toString('base64url');
 async function setup(t){
  const DB=localDatabase();t.after(()=>DB.close());const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
@@ -14,6 +14,7 @@ async function setup(t){
  const key=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
  const subscription={endpoint:'https://web.push.apple.com/'+crypto.randomUUID(),keys:{p256dh:b64(await crypto.subtle.exportKey('raw',key.publicKey)),auth:b64(crypto.getRandomValues(new Uint8Array(16)))}};
  const subscribe=(owner='owner-one',value=subscription)=>call('/api/notifications/subscribe','POST',{subscription:value},owner);
+ await call('/api/customers','POST',{name:'Cliente privado',phone:''});
  const job={client:'Cliente privado',weight:10,services:['Moler'],due:'2026-12-20T17:00',instructions:'Instrucciones privadas'};
  const order=(requestKey='push-order-one',owner='owner-one')=>call('/api/orders','POST',job,owner,{'Idempotency-Key':requestKey});
  return {DB,env,call,subscribe,subscription,order,sent,mock,pokes,linked};
@@ -90,4 +91,41 @@ test('la revocación, vencimiento y desvinculación detienen los avisos de ese e
  const revoked=await linkDevice(call,'Revocable');await subscribeDevice(revoked);await order();await call('/api/devices/'+revoked.id+'/revoke','POST',{});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_deliveries').first()).n,0);assert.equal((await call('/api/notifications/config','GET',undefined,null,{Cookie:revoked.cookie})).status,401);
  const expired=await linkDevice(call,'Vencido');await subscribeDevice(expired);const saved=(await(await order('expired-order')).json()).order;await DB.prepare('UPDATE tc_devices SET expires_at=0 WHERE id=?').bind(expired.id).run();await deliverPendingPush(env,saved.id,mock);assert.equal(sent.length,0);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);
  const logout=await linkDevice(call,'Cerrar sesión');await subscribeDevice(logout);assert.equal((await call('/api/devices/logout','POST',{},null,{Cookie:logout.cookie})).status,200);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_subscriptions').first()).n,0);
+});
+test('cliente nuevo avisa a dueño y recepción Windows, sin avisar a otros negocios ni duplicar por edición',async t=>{
+ const {DB,env,call,subscribe,subscription,mock,sent}=await setup(t);await subscribe();
+ const device=await linkDevice(call,'Recepción Windows');
+ const windows={...subscription,endpoint:'https://wns2.notify.windows.com/w/?token=test'};
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription:windows},null,{Cookie:device.cookie})).status,200);
+ await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/other-business'});
+ const wakes=[];env.onCustomersCreated=id=>wakes.push(id);
+ const input={name:'Persona privada',phone:'0991112222'};
+ const [one,two]=await Promise.all([call('/api/customers','POST',input,null,{Cookie:device.cookie}),call('/api/customers','POST',input)]);
+ const customer=(await one.json()).customer;assert.equal(two.status,201);assert.equal(wakes.length,1);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_customer_deliveries').first()).n,2);
+ await call('/api/customers/'+customer.id,'PUT',{...customer,preferences:'Privadas'});
+ await deliverCustomerPush(env,wakes[0],mock);assert.deepEqual(new Set(sent.map(s=>s.endpoint)),new Set([subscription.endpoint,windows.endpoint]));
+ assert.ok(sent.every(s=>!Buffer.from(s.payload.body).includes(Buffer.from(input.phone))));
+ await deliverCustomerPush(env,wakes[0],mock);assert.equal(sent.length,2);
+});
+test('importación agrupa los nuevos clientes por lote y reintentar no genera avisos',async t=>{
+ const {DB,env,call,subscribe,mock,sent}=await setup(t);await subscribe();const wakes=[];env.onCustomersCreated=id=>{wakes.push(id);throw Error('Background unavailable');};
+ const input={customers:[{name:'Ana importada',phone:''},{name:'Luis importado',phone:'099'}]};
+ assert.deepEqual(await(await call('/api/customers/import','POST',input)).json(),{created:2,skipped:0});
+ assert.deepEqual(await(await call('/api/customers/import','POST',input)).json(),{created:0,skipped:2});
+ assert.equal(wakes.length,1);assert.equal((await DB.prepare('SELECT customer_count FROM tc_customer_events WHERE id=?').bind(wakes[0]).first()).customer_count,2);
+ await deliverCustomerPush(env,wakes[0],async()=>new Response(null,{status:503}));assert.equal((await DB.prepare('SELECT state FROM tc_push_customer_deliveries').first()).state,'pending');
+ await DB.prepare('UPDATE tc_push_customer_deliveries SET next_at=0').run();await deliverPendingPush(env,null,mock);assert.equal(sent.length,1);
+ assert.equal((await DB.prepare('SELECT state FROM tc_push_customer_deliveries').first()).state,'sent');
+});
+test('alta automática de cliente desde pedido avisa una vez y revocar equipo cancela también avisos de clientes',async t=>{
+ const {DB,env,call,subscribe,subscription,mock,sent}=await setup(t);await subscribe();
+ const device=await linkDevice(call,'Equipo revocable');await call('/api/notifications/subscribe','POST',{subscription:{...subscription,endpoint:'https://fcm.googleapis.com/fcm/send/customer-test'}},null,{Cookie:device.cookie});
+ const job={client:'Cliente nuevo desde pedido',weight:1,services:['Moler'],due:'2026-12-20T17:00'};
+ await call('/api/orders','POST',job,'owner-one',{'Idempotency-Key':'new-customer-order'});
+ await call('/api/orders','POST',job,'owner-one',{'Idempotency-Key':'new-customer-order'});
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_customer_deliveries').first()).n,2);
+ await call('/api/devices/'+device.id+'/revoke','POST',{});
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_customer_deliveries').first()).n,1);
+ await deliverCustomerPush(env,null,mock);assert.equal(sent.length,1);
 });
