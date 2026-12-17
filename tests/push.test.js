@@ -76,9 +76,9 @@ test('equipos vinculados administran solo su suscripción y todos reciben pedido
  await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/other-business'});
  const saved=(await(await order()).json()).order;assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_deliveries').first()).n,3);
  await deliverPendingPush(env,saved.id,mock);assert.equal(sent.length,3);assert.deepEqual(new Set(sent.map(item=>item.endpoint)),new Set([subscription.endpoint,factorySub.endpoint,receptionSub.endpoint]));
- const alerts=await DB.prepare('SELECT s.owner_id FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id').all();assert.equal(alerts.results.length,2);assert.ok(alerts.results.every(row=>row.owner_id==='owner-one'));
+ const alerts=await DB.prepare('SELECT s.owner_id FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id').all();assert.equal(alerts.results.length,3);assert.equal(alerts.results.filter(row=>row.owner_id==='owner-one').length,2);assert.equal(alerts.results.filter(row=>row.owner_id==='device:'+factory.id).length,1);
 });
-test('un vínculo nuevo avisa solo al dueño una vez, y los reintentos no bloquean la vinculación',async t=>{
+test('un vínculo nuevo avisa una vez y los reintentos no bloquean la vinculación',async t=>{
  const {DB,env,call,subscribe,linked,mock,sent}=await setup(t);await subscribe();env.onDeviceLinked=id=>{linked.push(id);throw Error('Wake unavailable');};
  const device=await linkDevice(call);assert.equal(linked.length,1);assert.equal((await call('/api/devices/redeem','POST',{code:device.code},null)).status,422);
  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_device_deliveries').first()).n,1);
@@ -128,4 +128,21 @@ test('alta automática de cliente desde pedido avisa una vez y revocar equipo ca
  await call('/api/devices/'+device.id+'/revoke','POST',{});
  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_customer_deliveries').first()).n,1);
  await deliverCustomerPush(env,null,mock);assert.equal(sent.length,1);
+});
+test('vincular otro equipo avisa al dueño, Android y Windows del mismo negocio',async t=>{
+ const {DB,env,call,subscribe,subscription,mock,sent}=await setup(t);await subscribe();
+ const android=await linkDevice(call,'Android'),androidSub={...subscription,endpoint:'https://fcm.googleapis.com/fcm/send/device-link-test'};
+ await call('/api/notifications/subscribe','POST',{subscription:androidSub},null,{Cookie:android.cookie});
+ const windows=await linkDevice(call,'Recepción Windows'),windowsSub={...subscription,endpoint:'https://wns2.notify.windows.com/w/?token=device-link-test'};
+ await call('/api/notifications/subscribe','POST',{subscription:windowsSub},null,{Cookie:windows.cookie});
+ await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/foreign-link-test'});
+ const tablet=await linkDevice(call,'Tablet nueva');
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_device_deliveries WHERE device_id=?').bind(tablet.id).first()).n,3);
+ await deliverDeviceLinkedPush(env,tablet.id,mock);
+ assert.deepEqual(new Set(sent.map(item=>item.endpoint)),new Set([subscription.endpoint,androidSub.endpoint,windowsSub.endpoint]));
+ await deliverDeviceLinkedPush(env,tablet.id,mock);assert.equal(sent.length,3);
+ const next=await linkDevice(call,'Segundo equipo nuevo');
+ await call('/api/devices/'+windows.id+'/revoke','POST',{});
+ await DB.prepare('UPDATE tc_devices SET expires_at=0 WHERE id=?').bind(android.id).run();
+ await deliverDeviceLinkedPush(env,next.id,mock);assert.equal(sent.length,4);assert.equal(sent.at(-1).endpoint,subscription.endpoint);
 });

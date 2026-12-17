@@ -64,8 +64,9 @@ async function deliverQueue(env,table,eventKey,query,parameters,notification,fet
 }
 export async function deliverDeviceLinkedPush(env,deviceId=null,fetcher=fetch){
  if(!configured(env))return;
+ await removeExpiredDeviceSubscriptions(env);
  const now=Date.now();
- await deliverQueue(env,'tc_push_device_deliveries','device_id',"SELECT d.device_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.label FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_devices e ON e.id=d.device_id WHERE s.owner_id NOT LIKE 'device:%' AND d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.device_id=?) ORDER BY d.next_at LIMIT 20",[now,now,deviceId,deviceId],item=>({title:'Atempo · Nuevo dispositivo',body:`Se vinculó «${item.label}» a tu negocio. Puedes revisar y revocar su acceso en Equipos autorizados.`,url:'/',tag:'equipo-'+item.event_id}),fetcher);
+ await deliverQueue(env,'tc_push_device_deliveries','device_id',"SELECT d.device_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.label FROM tc_push_device_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_devices e ON e.id=d.device_id WHERE d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.device_id=?) ORDER BY d.next_at LIMIT 20",[now,now,deviceId,deviceId],item=>({title:'Atempo · Nuevo dispositivo',body:`Se vinculó «${item.label}» a tu negocio. Abre Atempo para consultar tu negocio.`,url:'/',tag:'equipo-'+item.event_id}),fetcher);
 }
 export async function deliverCustomerPush(env,eventId=null,fetcher=fetch){
  if(!configured(env))return;
