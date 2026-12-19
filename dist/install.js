@@ -1,4 +1,5 @@
 import {startAppUpdates} from './updates.js';
+import {installAppGestureGuard} from './app-gestures.js';
 let installPrompt=null;
 const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const guide=document.querySelector('#install-dialog');
@@ -10,3 +11,4 @@ document.querySelector('#install-close').onclick=()=>guide.dispatchEvent(new Eve
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{document.querySelector('#install-status').textContent='Si no aparece Instalar, usa las instrucciones del navegador. El acceso sigue protegido.';});
 updateInstall();
 startAppUpdates();
+installAppGestureGuard();

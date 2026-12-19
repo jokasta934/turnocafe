@@ -2,8 +2,14 @@ import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:
 import {createHash} from 'node:crypto';
 const assets={};
 for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
-for(const size of [180,192,512])assets['/icons/atempo-'+size+'.png']={type:'image/png',body:readFileSync('dist/icons/atempo-'+size+'.png').toString('base64'),encoding:'base64'};
+for(const size of [32,180,192,512]){
+ const asset={type:'image/png',body:readFileSync('dist/icons/atempo-mark-'+size+'.png').toString('base64'),encoding:'base64'};
+ assets['/icons/atempo-mark-'+size+'.png']=asset;
+ // Existing installations can still request their previous icon URL.
+ if(size!==32)assets['/icons/atempo-'+size+'.png']=asset;
+}
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
+assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
 if(process.env.ATEMPO_BUILD_TARGET==='cloudflare')assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-auth" content="password"></head>').replace('id="signin-link"','hidden id="signin-link"');
 const fingerprint=createHash('sha256').update(JSON.stringify(assets));
 for(const file of readdirSync('worker').filter(file=>file.endsWith('.js')).sort())fingerprint.update(file).update(readFileSync('worker/'+file));

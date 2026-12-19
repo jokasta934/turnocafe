@@ -6,7 +6,7 @@ self.addEventListener('push',event=>{
  let message={};try{message=event.data?.json()??{};}catch{}
  const title=typeof message.title==='string'?message.title.slice(0,100):'Atempo';
  const orderId=orderTarget(message);
- event.waitUntil(self.registration.showNotification(title,{body:typeof message.body==='string'?message.body.slice(0,300):'Tienes un aviso nuevo. Abre Atempo para revisarlo.',icon:'/icons/atempo-192.png',badge:'/icons/atempo-192.png',tag:typeof message.tag==='string'?message.tag.slice(0,100):'atempo',data:{url:orderId?'/?pedido='+encodeURIComponent(orderId):'/',orderId}}));
+ event.waitUntil(self.registration.showNotification(title,{body:typeof message.body==='string'?message.body.slice(0,300):'Tienes un aviso nuevo. Abre Atempo para revisarlo.',icon:'/icons/atempo-mark-192.png',badge:'/icons/atempo-mark-192.png',tag:typeof message.tag==='string'?message.tag.slice(0,100):'atempo',data:{url:orderId?'/?pedido='+encodeURIComponent(orderId):'/',orderId}}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

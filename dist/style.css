@@ -69,3 +69,5 @@ dialog[data-closing]::backdrop{animation:backdrop-exit 160ms ease both}
 .update-note{margin:0 0 20px;border-left:3px solid #79966d;padding:10px 14px;background:#eef4e9;color:#36533f;font-size:13px;line-height:1.6;border-radius:5px}
 .card-footer .delete-order{color:#a44e42}.delete-order:hover{color:#7f3027}#trash-list .customer-item .button{align-self:flex-start;margin-top:6px}
 .billing-weight.intake-billing{margin:0;padding:16px;background:#f7faf4}.price-preview{margin:0;padding:12px 16px;border-radius:8px;background:#eaf2e5;color:#284e38;font-size:15px;font-weight:600;line-height:1.6}
+html,body{touch-action:pan-x pan-y}.app-logo{display:block;width:44px;height:44px;object-fit:cover;border-radius:11px;flex-shrink:0}.access-brand-title{display:flex;align-items:center;gap:12px}.access-brand-title .app-logo{width:48px;height:48px;border-radius:12px}.workspace-logo{width:34px;height:34px;border-radius:9px}.tv-screen .app-logo{width:44px;height:44px}
+@media(any-pointer:coarse){input,select,textarea,.search input,.dialog-body input,.dialog-body textarea,.access-card form input{font-size:16px}}
