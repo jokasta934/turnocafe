@@ -10,6 +10,7 @@ for(const size of [32,180,192,512]){
 }
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
 assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
+assets['/branding/atempo-wordmark.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-wordmark.jpg').toString('base64'),encoding:'base64'};
 if(process.env.ATEMPO_BUILD_TARGET==='cloudflare')assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-auth" content="password"></head>').replace('id="signin-link"','hidden id="signin-link"');
 const fingerprint=createHash('sha256').update(JSON.stringify(assets));
 for(const file of readdirSync('worker').filter(file=>file.endsWith('.js')).sort())fingerprint.update(file).update(readFileSync('worker/'+file));

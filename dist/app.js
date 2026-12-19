@@ -5,6 +5,10 @@ import {customerKey,normalizeCustomerName,parseCustomerCSV} from './customers.js
 import {node,row,notice} from './dom.js';
 import {STORAGE_KEY,statuses,isLate,isToday,nextNumber,validOrders,toCSV,getServices,serviceLabel,validateWork,bagOptions,MAX_ORDERS,MAX_STORAGE_BYTES,readOrders,coffeeTypes,weightStages,validateIntake,receiptLines} from './domain.js';
 const $=s=>document.querySelector(s);let orders=[],demoOrders=[],demo=false,view='board',filter='all',editing=null,pendingAction=null,recognition=null,toastTimer,storageBlocked=false,editingSnapshot=null,saving=false,business=null,ownerUser=null,localPreview=false,legacyOrders=[],accessRole='owner';
+let startupInProgress=false;
+function finishStartup(){const screen=$('#startup-screen');screen.hidden=true;screen.setAttribute('aria-busy','false');}
+function beginStartup(){const screen=$('#startup-screen');screen.hidden=false;screen.setAttribute('aria-busy','true');$('#startup-message').textContent='Iniciando Atempo…';$('#startup-retry').hidden=true;$('#access-screen').hidden=true;$('#owner-shell').hidden=true;}
+function failStartup(){const screen=$('#startup-screen');screen.hidden=false;screen.setAttribute('aria-busy','false');$('#access-screen').hidden=true;$('#owner-shell').hidden=true;$('#startup-message').textContent=navigator.onLine?'No se pudo iniciar Atempo. Vuelve a intentarlo.':'Sin conexión. Conéctate a internet y vuelve a intentarlo.';$('#startup-retry').hidden=false;}
 // Shared motion: visual feedback never delays data changes or network requests.
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const activeMotion=new Map(),closingDialogs=new WeakMap();
@@ -58,7 +62,7 @@ const tvRequested=new URL(location.href).searchParams.get('pantalla')==='tv';
 const notificationOrderId=value=>typeof value==='string'&&/^[a-zA-Z0-9-]{8,100}$/.test(value)?value:null;
 let pendingNotificationOrder=notificationOrderId(new URL(location.href).searchParams.get('pedido')),notificationOrder=null;
 function showPendingNotificationOrder(){
- if(!pendingNotificationOrder||!ownerUser||!business)return;
+ if(!pendingNotificationOrder||!ownerUser||!business||startupInProgress)return;
  const id=pendingNotificationOrder;pendingNotificationOrder=null;
  const url=new URL(location.href);url.searchParams.delete('pedido');history.replaceState(null,'',url);
  const order=orders.find(item=>item.id===id&&!item.deletedAt);
@@ -101,9 +105,9 @@ $('#receipt-close').onclick=()=>closeDialog($('#receipt-dialog'));$('#receipt-pr
 $('#print-test').onclick=async()=>{await closeDialog($('#business-dialog'));showReceipt({number:1,client:'PRUEBA DE IMPRESIÓN',service:'Tostar + Moler',weight:10,weightUnit:'lb',status:'pending',createdAt:new Date().toISOString(),due:dateInput(new Date())+'T17:00',instructions:'Recibo de prueba. No representa un pedido registrado.'});$('#receipt-message').textContent='Prueba de impresión. No se guardará ningún pedido.';};
 async function api(path,options={}){
  const response=await fetch(path,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
- const data=await response.json();if(!response.ok){if(response.status===401)showAccess('Tu sesión terminó. Inicia sesión otra vez.');throw Error(data.error||'No se pudo completar la operación.');}return data;
+ const data=await response.json();if(!response.ok){if(response.status===401)showAccess('Tu sesión terminó. Inicia sesión otra vez.');throw Object.assign(Error(data.error||'No se pudo completar la operación.'),{status:response.status});}return data;
 }
-function showAccess(message){$('#trash-list').replaceChildren();notificationOrder=null;$('#notification-order-body').replaceChildren();customers=[];selectedCustomer=null;customerEditing=null;$('#customers-list').replaceChildren();$('#customer-matches').replaceChildren();$('#customer-history').replaceChildren();ordersEpoch++;clearTimeout(syncTimer);$('#tv-screen').hidden=true;$('.app').inert=false;$('.sidebar').inert=false;receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Atempo · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
+function showAccess(message){finishStartup();$('#trash-list').replaceChildren();notificationOrder=null;$('#notification-order-body').replaceChildren();customers=[];selectedCustomer=null;customerEditing=null;$('#customers-list').replaceChildren();$('#customer-matches').replaceChildren();$('#customer-history').replaceChildren();ordersEpoch++;clearTimeout(syncTimer);$('#tv-screen').hidden=true;$('.app').inert=false;$('.sidebar').inert=false;receiptOrder=null;printAfterSave=null;lastSavedOrder=null;$('#print-area').replaceChildren();$('#receipt-preview').replaceChildren();demo=false;document.title='Atempo · Acceso del dueño';$('#toast').hidden=true;$('#owner-email').textContent='';$('#business-name').textContent='Mi negocio';$('#breadcrumb-business').textContent='Mi negocio';orders=[];ownerUser=null;business=null;$('#owner-shell').hidden=true;$('#access-screen').hidden=false;$('#access-message').textContent=message;document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());$('#orders-grid').replaceChildren();$('#tv-grid').replaceChildren();}
 function syncStatus(message,failed=false){
  $('#tv-sync').textContent=message;$('#tv-sync').classList.toggle('sync-warning',failed);
 }
@@ -146,10 +150,12 @@ const orderChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('tu
 if(orderChannel)orderChannel.onmessage=event=>{if(event.data?.businessId===business?.id)scheduleSync(0);};
 function applyBusiness(value){business=value;$('#business-name').textContent=value.name;$('#breadcrumb-business').textContent=value.name;document.title=`${value.name} · Atempo`;}
 async function bootstrap(){
- try{const data=await api('/api/bootstrap');ownerUser=data.user;applyAccessRole(data.user.role??'owner');localPreview=data.localPreview;$('#owner-email').textContent=data.user.email;$('#local-banner').hidden=!localPreview;$('#access-screen').hidden=true;
-  if(!data.business){openBusiness(true);return;}applyBusiness(data.business);$('#owner-shell').hidden=false;revealSurface($('.app'));await loadOrders();if(tvRequested)tvMode(true);scheduleSync();
- }catch(error){if(!ownerUser)showAccess(error.message);else{$('#load-error').hidden=false;$('#load-error').textContent=error.message;scheduleSync();}}
+ if(startupInProgress)return;startupInProgress=true;beginStartup();
+ try{const data=await api('/api/bootstrap',{signal:AbortSignal.timeout(10000)});ownerUser=data.user;applyAccessRole(data.user.role??'owner');localPreview=data.localPreview;$('#owner-email').textContent=data.user.email;$('#local-banner').hidden=!localPreview;
+  if(!data.business){finishStartup();openBusiness(true);return;}applyBusiness(data.business);await loadOrders();$('#owner-shell').hidden=false;finishStartup();revealSurface($('.app'));if(tvRequested)tvMode(true);scheduleSync();
+ }catch(error){if([401,403].includes(error.status))showAccess(error.message);else failStartup();}finally{startupInProgress=false;if(!$('#owner-shell').hidden)showPendingNotificationOrder();}
 }
+$('#startup-retry').onclick=()=>bootstrap();
 async function persist(next){
  ordersEpoch++;
  if(!validOrders(next)||new TextEncoder().encode(JSON.stringify(next)).byteLength>MAX_STORAGE_BYTES){toast('Revisa los datos y los límites del cuaderno.');return false;}
