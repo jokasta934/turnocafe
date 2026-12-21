@@ -18,3 +18,14 @@ test('el servidor rechaza respuestas inválidas y no permite modificar la ficha 
  const {call}=await setup(t);const {arcsaBlankDossier}=await import('../dist/arcsa.js');const blank=arcsaBlankDossier();for(const dossier of [null,{...blank,checklist:{...blank.checklist,name:'sí'}},{...blank,deliveryDate:'2027-02-30'},{...blank,productKind:'unknown'},{...blank,responses:{coffee:{coffeeType:'x'.repeat(1001)}}},{...blank,responses:{coffee:{invented:'dato'}}}])assert.equal((await call('/api/arcsa','POST',{...record,dossier})).status,422);
  const saved=(await(await call('/api/arcsa','POST',{...record,dossier:blank})).json()).record;assert.equal((await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:{...blank,additionalNotes:'Ajeno'}},'owner-two')).status,404);
 });
+
+test('la descarga obtiene la ficha más reciente y no expone datos de otros negocios o equipos vinculados',async t=>{
+ const {call}=await setup(t);const saved=(await(await call('/api/arcsa','POST',record)).json()).record;
+ const updated=(await(await call('/api/arcsa/'+saved.id,'PUT',{...saved,product:'Último producto guardado'})).json()).record;
+ const detail=await call('/api/arcsa/'+saved.id);assert.equal(detail.status,200);assert.deepEqual((await detail.json()).record,updated);
+ assert.equal((await call('/api/arcsa/'+saved.id,'GET',undefined,'owner-two')).status,404);
+ assert.equal((await call('/api/arcsa/'+saved.id,'GET',undefined,null)).status,401);
+ const code=(await(await call('/api/devices/pair-code','POST',{label:'Recepción'})).json()).code;
+ const linked=await call('/api/devices/redeem','POST',{code},null),Cookie=linked.headers.get('Set-Cookie').split(';')[0];
+ assert.equal((await call('/api/arcsa/'+saved.id,'GET',undefined,null,{Cookie})).status,403);
+});

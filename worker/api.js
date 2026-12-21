@@ -91,6 +91,10 @@ export async function handleApi(request,env,headers){
    return json({records:rows.results.map(arcsaFromRow),hasMore:rows.results.length===500});
   }
   const arcsaMatch=url.pathname.match(/^\/api\/arcsa\/([a-zA-Z0-9-]{8,100})$/);
+  if(arcsaMatch&&request.method==='GET'){
+   const record=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,arcsaMatch[1]).first();
+   if(!record)throw fail(404,'No se encontró el registro.');return json({record:arcsaFromRow(record)});
+  }
   if((url.pathname==='/api/arcsa'&&request.method==='POST')||(arcsaMatch&&request.method==='PUT')){
    const input=await body(request);
    for(const [field,max] of [['entrepreneur',200],['canton',100],['product',300],['notes',1000]])if(!safeText(input[field]??'',max,field!=='notes'))throw fail(422,'Completa el emprendedor, cantón y producto con datos válidos.');

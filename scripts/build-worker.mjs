@@ -1,3 +1,4 @@
+import {build as bundlePdf} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const assets={};
@@ -8,6 +9,10 @@ for(const size of [32,180,192,512]){
  // Existing installations can still request their previous icon URL.
  if(size!==32)assets['/icons/atempo-'+size+'.png']=asset;
 }
+const pdfBundle=await bundlePdf({entryPoints:['lib/arcsa-pdf.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',write:false,minify:true,legalComments:'inline'});
+assets['/arcsa-pdf.js']={type:'text/javascript; charset=utf-8',body:pdfBundle.outputFiles[0].text};
+for(const weight of ['Regular','Bold'])assets['/fonts/NotoSans-'+weight+'.ttf']={type:'font/ttf',body:readFileSync('dist/fonts/NotoSans-'+weight+'.ttf').toString('base64'),encoding:'base64'};
+assets['/fonts/OFL.txt']={type:'text/plain; charset=utf-8',body:readFileSync('dist/fonts/OFL.txt','utf8')};
 assets['/arcsa.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/arcsa.js','utf8')};
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
 assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
