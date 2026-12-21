@@ -84,3 +84,5 @@ html,body{touch-action:pan-x pan-y}.app-logo{display:block;width:44px;height:44p
 .arcsa-card-actions{display:flex;justify-content:flex-end;margin-top:16px}#arcsa-edit-dialog .dialog-footer{flex-wrap:wrap}#arcsa-edit-dialog .dialog-footer button{min-height:44px}@media(max-width:560px){#arcsa-edit-dialog .dialog-footer button{flex:1 1 100%}.arcsa-card-actions button{width:100%}}
 
 #arcsa-additional-dialog{width:min(780px,calc(100vw - 24px))}#arcsa-additional-dialog label{margin-bottom:16px}#arcsa-additional-dialog .dialog-footer{flex-wrap:wrap}.arcsa-additional-content{border:0;padding:0;margin:20px 0 0;min-width:0}.arcsa-additional-content>legend{font-size:0;height:0;padding:0}#arcsa-additional-dialog .dialog-header h2{line-height:1.4}@media(max-width:560px){#arcsa-additional-dialog .dialog-footer button{flex:1 1 100%;min-height:44px}}
+
+#arcsa-dialog .customer-actions{display:flex;gap:10px;flex-wrap:wrap}#arcsa-dialog .customer-actions button{min-height:44px}@media(max-width:560px){#arcsa-dialog .customer-actions button{flex:1 1 100%}}

@@ -14,3 +14,11 @@ test('PDF de una ficha antigua sin formulario se descarga y el nombre no acepta 
  const record={id:'pdf-product-98765432',entrepreneur:'Prueba',product:'Café / ../../\r\nproducto',canton:'Celica',notificationType:'Alimento procesado',dossier:{}};
  const bytes=await createArcsaPdf(record,{name:'Prueba'},resources);assert.ok((await PDFDocument.load(bytes)).getPageCount()>=1);assert.match(arcsaPdfFilename(record),/^ARCSA-[a-zA-Z0-9-]+\.pdf$/);
 });
+
+test('PDF general reúne todas las fichas y mantiene la descarga individual',async()=>{
+ const {createArcsaGeneralPdf}=await import('../lib/arcsa-pdf.js');const first={id:'general-product-one',entrepreneur:'Persona primera',product:'Café de prueba',canton:'Celica',notificationType:'Alimento procesado',dossier:arcsaBlankDossier()},second={...first,id:'general-product-two',entrepreneur:'Persona segunda',product:'Yogurt de prueba'};
+ const progress=[],individual=await PDFDocument.load(await createArcsaPdf(first,{name:'Prueba'},resources)),bytes=await createArcsaGeneralPdf([first,second],{name:'Prueba'},resources,{onProgress:(done,total)=>progress.push([done,total])}),general=await PDFDocument.load(bytes);
+ assert.equal(general.getTitle(),'Atempo - Registro general ARCSA');assert.ok(general.getPageCount()>=1+individual.getPageCount()*2);assert.deepEqual(progress,[[1,2],[2,2]]);
+ await assert.rejects(createArcsaGeneralPdf([],{name:'Prueba'},resources),/No hay registros/);
+ await assert.rejects(createArcsaGeneralPdf([first],{name:'Prueba'},resources,{shouldContinue:()=>false}),/cancelada/);
+});

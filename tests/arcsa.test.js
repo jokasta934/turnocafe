@@ -29,3 +29,8 @@ test('la descarga obtiene la ficha más reciente y no expone datos de otros nego
  const linked=await call('/api/devices/redeem','POST',{code},null),Cookie=linked.headers.get('Set-Cookie').split(';')[0];
  assert.equal((await call('/api/arcsa/'+saved.id,'GET',undefined,null,{Cookie})).status,403);
 });
+
+test('selector de persona separa homónimos por cantón y conserva todos los productos de cada persona',async()=>{
+ const {arcsaPeople,arcsaPersonKey}=await import('../dist/arcsa.js');const rows=[{id:'p1',entrepreneur:'Ana Pérez',canton:'Celica',product:'Café'},{id:'p2',entrepreneur:'Ana Pérez',canton:'Celica',product:'Cacao'},{id:'p3',entrepreneur:'Ana Pérez',canton:'Macará',product:'Miel'}];
+ const people=arcsaPeople(rows);assert.equal(people.length,2);assert.equal(people.find(p=>p.canton==='Celica').records.length,2);assert.notEqual(arcsaPersonKey(rows[0]),arcsaPersonKey(rows[2]));assert.equal(people.flatMap(p=>p.records).length,3);
+});

@@ -46,3 +46,9 @@ export function arcsaValidateDossier(data){
  return '';
 }
 export function arcsaDossierSummary(data){const answers=data?.checklist??{};return {yes:arcsaChecklist.filter(([id])=>answers[id]===true).length,no:arcsaChecklist.filter(([id])=>answers[id]===false).length,total:arcsaChecklist.length};}
+
+export function arcsaPersonKey(record){return JSON.stringify([record.entrepreneur,record.canton]);}
+export function arcsaPeople(records){
+ const people=new Map();for(const record of records){const id=arcsaPersonKey(record);if(!people.has(id))people.set(id,{id,name:record.entrepreneur,canton:record.canton,records:[]});people.get(id).records.push(record);}
+ return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,'es')||a.canton.localeCompare(b.canton,'es'));
+}
