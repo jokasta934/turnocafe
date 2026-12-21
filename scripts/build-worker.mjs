@@ -8,6 +8,7 @@ for(const size of [32,180,192,512]){
  // Existing installations can still request their previous icon URL.
  if(size!==32)assets['/icons/atempo-'+size+'.png']=asset;
 }
+assets['/arcsa.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/arcsa.js','utf8')};
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
 assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
 assets['/branding/atempo-wordmark.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-wordmark.jpg').toString('base64'),encoding:'base64'};
@@ -26,9 +27,10 @@ const domain=readFileSync('dist/domain.js','utf8').replace(/^import .*;\n/gm,'')
 const customers=readFileSync('dist/customers.js','utf8').replace(/export /g,'');
 const devices=readFileSync('worker/devices.js','utf8').replace(/export /g,'');
 const owners=readFileSync('worker/owners.js','utf8').replace(/export /g,'');
+const arcsa=readFileSync('dist/arcsa.js','utf8').replace(/export /g,'');
 const api=readFileSync('worker/api.js','utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'');
 const worker=readFileSync('worker/index.js','utf8').replace(/^import .*;\n/,'');
-writeFileSync('dist/server/index.js',pricing+'\n'+domain+'\n'+customers+'\n'+devices+'\n'+owners+'\n'+api+'\n'+worker+'\nexport default createHandler('+JSON.stringify(assets)+','+JSON.stringify(headers)+');\n');
+writeFileSync('dist/server/index.js',pricing+'\n'+domain+'\n'+customers+'\n'+devices+'\n'+owners+'\n'+arcsa+'\n'+api+'\n'+worker+'\nexport default createHandler('+JSON.stringify(assets)+','+JSON.stringify(headers)+');\n');
 const path='.openai/hosting.json';const manifest=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):{};
 if(manifest.static)throw Error('Remove the obsolete static hosting configuration before building the server.');
 writeFileSync('dist/.openai/hosting.json',JSON.stringify(manifest,null,2)+'\n');

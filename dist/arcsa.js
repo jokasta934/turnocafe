@@ -1,0 +1,48 @@
+// Transcription of the supplied checklist. Blank answers are not a negative answer.
+export const arcsaChecklist=[
+ ['name','Nombre del producto y marca(s)','Tal como irá en la etiqueta. ¿La marca está registrada en SENADI?'],
+ ['formula','Fórmula con porcentajes','Ingredientes y aditivos con porcentajes que sumen 100 %, de mayor a menor.'],
+ ['presentations','Presentaciones (contenido neto)','Todas las presentaciones que se venderán: g, ml o unidades.'],
+ ['primaryPackaging','Envase primario','Material que toca el alimento, capacidad y medidas.'],
+ ['secondaryPackaging','Envase secundario','Caja, bandeja o etiqueta envolvente; indicar si no aplica.'],
+ ['shelfLife','Vida útil y conservación','Duración y condiciones de almacenamiento.'],
+ ['process','Proceso de elaboración paso a paso','Desde la recepción de materia prima hasta el almacenamiento: temperaturas, tiempos y equipos.'],
+ ['coding','Forma de codificación de su producto','Cómo se marcan el lote y las fechas.'],
+ ['use','Modo de uso o preparación','Si aplica: instrucciones de preparación o uso.'],
+ ['organic','¿Se vende como orgánico?','Según el documento: si se declara orgánico, revisar el certificado de operador orgánico y código POA.']
+];
+export const arcsaProductTemplates={
+ coffee:{label:'Café',fields:[['coffeeType','Tipo de café','Tostado, tostado y molido, o verde (sin tostar).'],['coffeeDetails','Especificaciones adicionales','Describe las características y presentaciones del café.']]},
+ dessert:{label:'Postre',fields:[['dessertType','Nombre genérico del postre','Qué postre es exactamente.'],['ingredients','Leche, crema, huevo o gelatina','Indicar cuáles lleva y sus marcas.'],['coldChain','Cadena de frío','Describe cómo se mantiene.'],['shelfLifeEvidence','Sustento de la vida útil','Cómo se sustenta la duración indicada; el documento menciona 5 días.']]},
+ yogurt:{label:'Yogurt',fields:[['milk','Origen de la leche','Propia o proveedor.'],['pasteurization','Pasteurización','Temperatura en °C y tiempo en minutos, si se realiza.'],['culture','Cultivo láctico','Marca y referencia de la ficha o foto de la etiqueta.'],['fermentation','Fermentación','Temperatura y horas.'],['ingredients','Frutas, azúcar o saborizantes','Describir ingredientes utilizados.'],['refrigeration','Refrigeración','Condiciones de conservación.']]},
+ fried:{label:'Chifle / haba frita',fields:[['oil','Aceite','Tipo y marca del aceite; referencia de su etiqueta.'],['oilChange','Cambio del aceite','Cada cuánto se cambia.'],['frying','Temperatura de fritura','Indicar la temperatura.'],['salt','Porcentaje de sal','Indicar el %.'],['cooling','Enfriado antes de sellar','Tiempo y condiciones.']]},
+ cocoa:{label:'Pasta de cacao',fields:[['grain','Estado del grano','Si llega fermentado y seco.'],['roasting','Tostado','Temperatura y tiempo.'],['molds','Tiempo en moldes','Indicar el tiempo.'],['wrapping','Envoltura de la pasta','Papel aluminio, film u otro material dentro de la caja.'],['box','Medidas de la caja','Dimensiones del empaque.']]},
+ hibiscus:{label:'Bebida gasificada de jamaica',fields:[['water','Agua','Origen y tratamiento.'],['ingredients','Flor de jamaica y azúcar','Cantidades utilizadas.'],['gasification','Gasificación','Cómo se gasifica y proveedor de CO₂.'],['preservatives','Conservantes','Cuáles y en qué cantidad.'],['pasteurization','Pasteurización','Describir el proceso, si aplica.'],['bottle','Botella PET y tapa','Datos o referencia de sus fichas.'],['sugar','Información de azúcar','Datos para revisar el semáforo mencionado en el documento.']]},
+ peanut:{label:'Maní confitado',fields:[['ingredients','Ingredientes y porcentajes','Indicar ingredientes y %.'],['temperature','Temperatura del confitado','Indicar la temperatura.'],['bag','Tipo de funda','Material y presentación.'],['allergen','Alérgeno: maní','Información de la advertencia en la etiqueta.']]},
+ honey:{label:'Miel de abeja',fields:[['beekeeper','Registro del apicultor','Registro en AGROCALIDAD, si lo tiene.'],['process','Extracción, filtrado, decantado y envasado','Describir cada etapa.'],['container','Envase','Vidrio o PET; características.'],['purity','Pureza y mezclas','¿Es miel pura sin mezclas? Detallar.']]},
+ empanada:{label:'Empanadas de verde',fields:[['filling','Relleno y proveedores','Queso, carne, pollo u otros; indicar proveedores.'],['sale','Estado de venta','Crudas, precocidas o fritas.'],['storage','Refrigeración o congelación','Condiciones de conservación.'],['packaging','Bandeja y film','Características del empaque.']]},
+ other:{label:'Otro / personalizar',fields:[['details','Datos personalizados del producto','Escribe los datos que necesitas recoger para este producto.']]}
+};
+export function arcsaBlankDossier(){return {deliveryDate:'',checklist:Object.fromEntries(arcsaChecklist.map(([id])=>[id,null])),productKind:'',responses:{},additionalNotes:''};}
+export function arcsaSuggestKind(product=''){
+ const text=product.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ for(const [pattern,kind] of [[/empanada/,'empanada'],[/jamaica/,'hibiscus'],[/yogur/,'yogurt'],[/chifle|haba/,'fried'],[/cacao/,'cocoa'],[/mani/,'peanut'],[/miel/,'honey'],[/postre/,'dessert'],[/cafe/,'coffee']])if(pattern.test(text))return kind;
+ return 'other';
+}
+export function arcsaValidateDossier(data){
+ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+ const text=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
+ if(!object(data)||Object.keys(data).some(k=>!['deliveryDate','checklist','productKind','responses','additionalNotes'].includes(k)))return 'El formulario ARCSA no es válido.';
+ if(!text(data.deliveryDate,10)||(data.deliveryDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.deliveryDate)||!Number.isFinite(Date.parse(data.deliveryDate))||new Date(data.deliveryDate).toISOString().slice(0,10)!==data.deliveryDate)))return 'Revisa la fecha de entrega.';
+ if(!text(data.additionalNotes,1500))return 'Las notas adicionales admiten hasta 1500 caracteres.';
+ if(data.productKind!==''&&!Object.hasOwn(arcsaProductTemplates,data.productKind))return 'Selecciona un tipo de producto válido.';
+ if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de la sección B.';
+ if(!object(data.responses))return 'Revisa los datos de la sección C.';
+ for(const [kind,answers] of Object.entries(data.responses)){
+  if(!Object.hasOwn(arcsaProductTemplates,kind)||!object(answers))return 'Revisa el tipo de producto de la sección C.';
+  for(const [id,value] of Object.entries(answers))if(!arcsaProductTemplates[kind].fields.some(([key])=>key===id)||!text(value,1000))return 'Cada respuesta de la sección C admite hasta 1000 caracteres.';
+ }
+ if(new TextEncoder().encode(JSON.stringify(data)).length>12000)return 'El formulario es demasiado extenso. Reduce las respuestas antes de guardar.';
+ return '';
+}
+export function arcsaDossierSummary(data){const answers=data?.checklist??{};return {yes:arcsaChecklist.filter(([id])=>answers[id]===true).length,no:arcsaChecklist.filter(([id])=>answers[id]===false).length,total:arcsaChecklist.length};}
