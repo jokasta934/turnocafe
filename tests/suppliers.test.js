@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
 import {validOrders,receiptLines} from '../dist/domain.js';
-import {parseSupplierCSV,validateSupplierOrder} from '../dist/suppliers.js';
+import {supplierProducts,supplierCatalogItem,supplierTotal,parseSupplierCSV,validateSupplierOrder} from '../dist/suppliers.js';
 const supplier={name:'Zerimar',branch:'Rodríguez',phone:'0991234567',address:'Dirección de prueba',notes:''};
 const order={kind:'supplier',supplier,items:[{product:'Natural',grams:400,quantity:10,missingQuantity:0},{product:'Natural',grams:200,quantity:10,missingQuantity:0},{product:'Especial',grams:250,quantity:10,missingQuantity:0}],instructions:'Entregar por la mañana',due:'2026-12-30T17:00',status:'pending'};
 async function setup(t){const DB=localDatabase();t.after(()=>DB.close());const call=(path,method='GET',data,owner='supplier-owner',extra={})=>handleApi(new Request('https://app.test'+path,{method,headers:{...(owner?{'oai-authenticated-user-id':owner,'oai-authenticated-user-email':owner+'@example.test'}:{}),Origin:'https://app.test','Content-Type':'application/json',...extra},...(data!==undefined?{body:JSON.stringify(data)}:{})}),{DB,LOCAL_PREVIEW:true,ENQUEUE_PUSH:true},new Headers());for(const id of ['supplier-owner','other-owner'])await call('/api/business','PUT',{name:id},id);const create=(data=order,owner='supplier-owner',extra={})=>call('/api/orders','POST',data,owner,{'Idempotency-Key':crypto.randomUUID(),...extra});return {DB,call,create};}
@@ -23,3 +23,16 @@ test('recepción puede gestionar proveedores pero no importar bases ni acceder a
  const code=(await(await call('/api/devices/pair-code','POST',{label:'Recepción'})).json()).code,linked=await call('/api/devices/redeem','POST',{code},null),Cookie=linked.headers.get('Set-Cookie').split(';')[0];assert.equal((await call('/api/suppliers','GET',undefined,null,{Cookie})).status,200);assert.equal((await call('/api/suppliers','POST',{...supplier,branch:'La Paz'},null,{Cookie})).status,201);assert.equal((await create({...order,supplierId:s.id},null,{Cookie})).status,201);assert.equal((await call('/api/suppliers/import','POST',{suppliers:[supplier]},null,{Cookie})).status,403);
 });
 test('importación CSV reconoce sucursal y evita duplicados; cantidades inválidas se rechazan',async t=>{const {call,create}=await setup(t);const rows=parseSupplierCSV('Nombre,Sucursal,Celular,Dirección,Notas\nZerimar,Rodríguez,0991234567,Centro,Entrega semanal');assert.equal(rows[0].branch,'Rodríguez');let result=await call('/api/suppliers/import','POST',{suppliers:rows});assert.equal((await result.json()).created,1);result=await call('/api/suppliers/import','POST',{suppliers:rows});assert.equal((await result.json()).skipped,1);for(const data of [{...order,items:[]},{...order,items:[{product:'Natural',grams:400,quantity:0}]},{...order,status:'shortage'}]){assert.ok(validateSupplierOrder(data));assert.equal((await create(data)).status,422);}});
+
+test('catálogo calcula aceites en centavos, distingue galón y 4000 ml y deja café pendiente',async t=>{
+ const {create,call}=await setup(t);assert.equal(supplierProducts.length,12);
+ const items=[supplierCatalogItem('coconut-35',3),supplierCatalogItem('coconut-gallon',1),supplierCatalogItem('coconut-4000',2)];
+ assert.equal(supplierTotal({items}).totalCents,24575);
+ items[0].unitPriceCents=1;
+ const response=await create({...order,items});assert.equal(response.status,201,await response.clone().text());const saved=(await response.json()).order;assert.equal(saved.items[0].unitPriceCents,225);assert.equal(supplierTotal(saved).totalCents,24575);
+ assert.match(receiptLines(saved).join('\n'),/1 galón/);assert.match(receiptLines(saved).join('\n'),/4000 ml/);assert.match(receiptLines(saved).join('\n'),/Total: \$245.75/);
+ const mixed=[...saved.items,supplierCatalogItem('traditional-400',2)];assert.equal(supplierTotal({items:mixed}).totalCents,null);assert.equal(supplierTotal({items:mixed}).subtotalCents,24575);
+ const update=await call('/api/orders/'+saved.id,'PUT',{...saved,items:saved.items.map((item,n)=>({...item,quantity:n===0?4:item.quantity}))});assert.equal(update.status,200);assert.equal(supplierTotal((await update.json()).order).totalCents,24800);
+ assert.equal((await create({...order,items:[{...items[0],productId:'unknown'}]})).status,422);
+ assert.equal((await create({...order,items:[{...items[0],unit:'g'}]})).status,422);
+});

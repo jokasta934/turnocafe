@@ -1,4 +1,4 @@
-import {supplierCode,supplierKey,supplierLabel,validateSupplier,validateSupplierOrder} from '../dist/suppliers.js';
+import {priceSupplierItems,supplierCode,supplierKey,supplierLabel,validateSupplier,validateSupplierOrder} from '../dist/suppliers.js';
 import {arcsaBlankDossier,arcsaValidateDossier} from '../dist/arcsa.js';
 import {readDevice,redeemDevice,createDeviceCode,deviceCookie} from './devices.js';
 import {resolveOwnerBusiness} from './owners.js';
@@ -18,7 +18,7 @@ async function body(request){
  try{const value=JSON.parse(new TextDecoder().decode(bytes));if(!value||Array.isArray(value)||typeof value!=='object')throw Error();return value;}catch{throw fail(400,'El formulario no tiene un formato válido.');}
 }
 function orderData(input){
- if(input.kind==='supplier'){const clean={kind:'supplier',supplier:input.supplier,supplierId:input.supplierId,items:input.items,client:supplierLabel(input.supplier??{name:''}),service:'Pedido de proveedor',weight:null,instructions:input.instructions??'',due:input.due,status:input.status??'pending'};const error=validateSupplierOrder(clean);if(error)throw fail(422,error);if(!validOrders([{...clean,id:'validated-supplier',number:1,createdAt:new Date().toISOString()}]))throw fail(422,'Revisa los datos y la fecha de entrega.');return clean;}
+ if(input.kind==='supplier'){const clean={kind:'supplier',supplier:input.supplier,supplierId:input.supplierId,items:input.items,client:supplierLabel(input.supplier??{name:''}),service:'Pedido de proveedor',weight:null,instructions:input.instructions??'',due:input.due,status:input.status??'pending'};const error=validateSupplierOrder(clean);if(error)throw fail(422,error);clean.items=priceSupplierItems(clean.items);if(!validOrders([{...clean,id:'validated-supplier',number:1,createdAt:new Date().toISOString()}]))throw fail(422,'Revisa los datos y la fecha de entrega.');return clean;}
  if(input.kind!==undefined&&input.kind!=='client')throw fail(422,'El tipo de pedido no es válido.');
  const clean={client:input.client,weight:input.weight,weightUnit:input.weightUnit??'kg',...(input.intake!==undefined?{intake:input.intake}:{}),services:input.services,service:serviceLabel(Array.isArray(input.services)?input.services:[]),instructions:input.instructions??'',due:input.due,roast:input.roast??'',grind:input.grind??'',packaging:null,...(input.customerId!==undefined?{customerId:input.customerId}:{})};
  if(clean.customerId!==undefined&&!key(clean.customerId))throw fail(422,'El identificador de cliente no es válido.');
