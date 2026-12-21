@@ -95,3 +95,5 @@ html,body{touch-action:pan-x pan-y}.app-logo{display:block;width:44px;height:44p
 .tv-group-title{grid-column:1/-1;margin:24px 0 0}.order-audience-tabs{margin:0 0 24px}.order-audience-tabs button{padding:12px 8px}
 
 button.stat{text-align:left;color:inherit;font:inherit;transition:background .18s,border-color .18s,box-shadow .18s}button.stat:hover{background:#f0f5eb;border-color:#b8cbb0}button.stat[aria-pressed=true]{background:#edf4e8;border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}#list-title{scroll-margin-top:24px}
+
+.confirmation-print-status{margin:0;padding:0 24px 16px;color:var(--green);font-size:13px;line-height:1.5}#confirm-dialog .dialog-footer{flex-wrap:wrap;gap:10px}
