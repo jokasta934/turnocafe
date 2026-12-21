@@ -85,7 +85,16 @@ export async function deliverPendingPush(env,orderId=null,fetcher=fetch){
  await removeExpiredDeviceSubscriptions(env);
  const now=Date.now();
  await deliverQueue(env,'tc_push_deliveries','order_id',"SELECT d.order_id AS event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,o.number,json_extract(o.payload,'$.kind') AS order_type FROM tc_push_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_orders o ON o.id=d.order_id WHERE o.deleted_at IS NULL AND d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.order_id=?) ORDER BY d.next_at LIMIT 20",[now,now,orderId,orderId],newOrderNotification,fetcher);
- if(!orderId){await deliverDeviceLinkedPush(env,null,fetcher);await deliverCustomerPush(env,null,fetcher);await deliverOrderUpdatePush(env,null,fetcher);}
+ if(!orderId){await deliverDeviceLinkedPush(env,null,fetcher);await deliverCustomerPush(env,null,fetcher);await deliverOrderUpdatePush(env,null,fetcher);await deliverActivityPush(env,null,fetcher);}
 }
 
 export function newOrderNotification(item){const type=item.order_type==='supplier'?'proveedor':'cliente';return {title:'Atempo · Nuevo pedido de '+type,body:`Se registró el pedido de ${type} #${String(item.number).padStart(3,'0')}. Toca para ver la orden.`,orderId:item.event_id,url:'/?pedido='+encodeURIComponent(item.event_id),tag:'pedido-'+item.event_id};}
+
+export function activityNotification(item){
+ if(item.kind==='invoice')return {title:'Atempo · Factura adjunta',body:`Se adjuntó una factura al pedido de proveedor #${String(item.number).padStart(3,'0')}. Toca para ver el pedido.`,orderId:item.order_id,url:'/?pedido='+encodeURIComponent(item.order_id),tag:'factura-'+item.order_id};
+ return {title:'Atempo · Dispositivo desvinculado',body:`Se desvinculó «${item.label}» de tu negocio.`,url:'/',tag:'desvinculado-'+item.event_id};
+}
+export async function deliverActivityPush(env,eventId=null,fetcher=fetch){
+ if(!configured(env))return;await removeExpiredDeviceSubscriptions(env);const now=Date.now();
+ await deliverQueue(env,'tc_push_activity_deliveries','event_id',"SELECT d.event_id,d.subscription_id,d.attempts,s.endpoint,s.p256dh,s.auth,s.owner_id,s.business_id,e.kind,e.label,e.order_id,o.number FROM tc_push_activity_deliveries d JOIN tc_push_subscriptions s ON s.id=d.subscription_id JOIN tc_activity_events e ON e.id=d.event_id LEFT JOIN tc_orders o ON o.id=e.order_id WHERE (e.kind='device_unlinked' OR (o.id IS NOT NULL AND o.deleted_at IS NULL)) AND d.attempts<5 AND ((d.state='pending' AND d.next_at<=?) OR (d.state='sending' AND d.lease_until<=?)) AND (? IS NULL OR d.event_id=?) ORDER BY d.next_at LIMIT 20",[now,now,eventId,eventId],activityNotification,fetcher);
+}

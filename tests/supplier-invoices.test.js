@@ -27,3 +27,14 @@ test('facturas validan imágenes y límites de forma atómica sin bloques huérf
  const results=await Promise.all(Array.from({length:6},(_,n)=>upload('factura-'+n+'.png')));assert.equal(results.filter(r=>r.status===201).length,5);assert.equal(results.filter(r=>r.status===409).length,1);assert.equal((await(await call(path)).json()).invoices.length,5);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_supplier_invoice_chunks c LEFT JOIN tc_supplier_invoices i ON i.id=c.invoice_id WHERE i.id IS NULL').first()).n,0);
  assert.equal((await call('/api/orders/'+order.id,'DELETE',{version:order.version})).status,200);assert.equal((await call(path)).status,404);
 });
+test('factura eliminada deja de descargarse y se puede restaurar con sus bytes intactos',async t=>{
+ const {call,path,upload,bytes}=await setup(t);const file=(await(await upload()).json()).invoice;
+ assert.equal((await call(path+'/'+file.id,'DELETE',undefined,'other-owner')).status,404);assert.equal((await call(path+'/'+file.id,'DELETE',undefined,null)).status,401);
+ assert.equal((await call(path+'/'+file.id,'DELETE')).status,200);assert.equal((await(await call(path)).json()).invoices.length,0);assert.equal((await call(path+'/'+file.id)).status,404);const trash=(await(await call(path+'?include_deleted=1')).json()).invoices;assert.equal(trash.length,1);assert.ok(trash[0].deletedAt);
+ assert.equal((await call(path+'/'+file.id+'/restore','POST')).status,200);assert.deepEqual(new Uint8Array(await(await call(path+'/'+file.id)).arrayBuffer()),bytes);assert.equal((await(await call(path)).json()).invoices.length,1);
+});
+test('recepción elimina y restaura facturas; restaurar respeta el máximo de imágenes activas',async t=>{
+ const {call,path,upload}=await setup(t);const file=(await(await upload()).json()).invoice;const code=(await(await call('/api/devices/pair-code','POST',{label:'Recepción'})).json()).code,linked=await call('/api/devices/redeem','POST',{code},null),Cookie=linked.headers.get('Set-Cookie').split(';')[0];
+ assert.equal((await call(path+'/'+file.id,'DELETE',undefined,null,{Cookie})).status,200);assert.equal((await call(path+'/'+file.id+'/restore','POST',undefined,null,{Cookie})).status,200);assert.equal((await call(path+'/'+file.id,'DELETE')).status,200);
+ for(let n=0;n<5;n++)assert.equal((await upload('nueva-'+n+'.png')).status,201);assert.equal((await call(path+'/'+file.id+'/restore','POST')).status,409);assert.equal((await call(path+'/'+file.id+'/restore','POST',undefined,'other-owner')).status,404);
+});
