@@ -36,11 +36,11 @@ export function arcsaValidateDossier(data){
  if(!text(data.deliveryDate,10)||(data.deliveryDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.deliveryDate)||!Number.isFinite(Date.parse(data.deliveryDate))||new Date(data.deliveryDate).toISOString().slice(0,10)!==data.deliveryDate)))return 'Revisa la fecha de entrega.';
  if(!text(data.additionalNotes,1500))return 'Las notas adicionales admiten hasta 1500 caracteres.';
  if(data.productKind!==''&&!Object.hasOwn(arcsaProductTemplates,data.productKind))return 'Selecciona un tipo de producto válido.';
- if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de la sección B.';
- if(!object(data.responses))return 'Revisa los datos de la sección C.';
+ if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de Información del producto.';
+ if(!object(data.responses))return 'Revisa los datos adicionales del producto.';
  for(const [kind,answers] of Object.entries(data.responses)){
-  if(!Object.hasOwn(arcsaProductTemplates,kind)||!object(answers))return 'Revisa el tipo de producto de la sección C.';
-  for(const [id,value] of Object.entries(answers))if(!arcsaProductTemplates[kind].fields.some(([key])=>key===id)||!text(value,1000))return 'Cada respuesta de la sección C admite hasta 1000 caracteres.';
+  if(!Object.hasOwn(arcsaProductTemplates,kind)||!object(answers))return 'Revisa el tipo de producto de los datos adicionales.';
+  for(const [id,value] of Object.entries(answers))if(!arcsaProductTemplates[kind].fields.some(([key])=>key===id)||!text(value,1000))return 'Cada respuesta de los datos adicionales admite hasta 1000 caracteres.';
  }
  if(new TextEncoder().encode(JSON.stringify(data)).length>12000)return 'El formulario es demasiado extenso. Reduce las respuestas antes de guardar.';
  return '';
