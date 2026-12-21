@@ -24,7 +24,7 @@ export const arcsaProductTemplates={
  empanada:{label:'Empanadas de verde',fields:[['filling','Relleno y proveedores','Queso, carne, pollo u otros; indicar proveedores.'],['sale','Estado de venta','Crudas, precocidas o fritas.'],['storage','Refrigeración o congelación','Condiciones de conservación.'],['packaging','Bandeja y film','Características del empaque.']]},
  other:{label:'Otro / personalizar',fields:[['details','Datos personalizados del producto','Escribe los datos que necesitas recoger para este producto.']]}
 };
-export function arcsaBlankDossier(){return {sectionDetails:{},brandName:'',deliveryDate:'',checklist:Object.fromEntries(arcsaChecklist.map(([id])=>[id,null])),productKind:'',responses:{},additionalNotes:''};}
+export function arcsaBlankDossier(){return {sectionNotes:{},sectionDetails:{},brandName:'',deliveryDate:'',checklist:Object.fromEntries(arcsaChecklist.map(([id])=>[id,null])),productKind:'',responses:{},additionalNotes:''};}
 export function arcsaSuggestKind(product=''){
  const text=product.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  for(const [pattern,kind] of [[/empanada/,'empanada'],[/jamaica/,'hibiscus'],[/yogur/,'yogurt'],[/chifle|haba/,'fried'],[/cacao/,'cocoa'],[/mani/,'peanut'],[/miel/,'honey'],[/postre/,'dessert'],[/cafe/,'coffee']])if(pattern.test(text))return kind;
@@ -33,12 +33,13 @@ export function arcsaSuggestKind(product=''){
 export function arcsaValidateDossier(data){
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  const text=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
- if(!object(data)||Object.keys(data).some(k=>!['deliveryDate','checklist','productKind','responses','additionalNotes','brandName','sectionDetails'].includes(k)))return 'El formulario ARCSA no es válido.';
+ if(!object(data)||Object.keys(data).some(k=>!['deliveryDate','checklist','productKind','responses','additionalNotes','brandName','sectionDetails','sectionNotes'].includes(k)))return 'El formulario ARCSA no es válido.';
  if(data.brandName!==undefined&&!text(data.brandName,200))return 'El nombre de la marca admite hasta 200 caracteres.';
  if(!text(data.deliveryDate,10)||(data.deliveryDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.deliveryDate)||!Number.isFinite(Date.parse(data.deliveryDate))||new Date(data.deliveryDate).toISOString().slice(0,10)!==data.deliveryDate)))return 'Revisa la fecha de entrega.';
  if(!text(data.additionalNotes,1500))return 'Las notas adicionales admiten hasta 1500 caracteres.';
  if(data.productKind!==''&&!Object.hasOwn(arcsaProductTemplates,data.productKind))return 'Selecciona un tipo de producto válido.';
  if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>!(id==='brand'&&data.checklist[id]===undefined)&&![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de Información del producto.';
+ if(data.sectionNotes!==undefined&&(!object(data.sectionNotes)||Object.entries(data.sectionNotes).some(([id,value])=>!arcsaChecklist.some(([key])=>id===key)||!text(value,500))))return 'Las notas de cada apartado admiten hasta 500 caracteres.';
  if(data.sectionDetails!==undefined&&(!object(data.sectionDetails)||Object.entries(data.sectionDetails).some(([key,value])=>!['formula','primaryPackaging','secondaryPackaging','process','coding'].includes(key)||!text(value,1000))))return 'Cada apartado de información del producto admite hasta 1000 caracteres.';
  if(!object(data.responses))return 'Revisa los datos adicionales del producto.';
  for(const [kind,answers] of Object.entries(data.responses)){
