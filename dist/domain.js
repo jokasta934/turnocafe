@@ -97,3 +97,5 @@ export function receiptLines(order,business={}){
 export function compareArrival(a,b){return Date.parse(a.createdAt)-Date.parse(b.createdAt)||a.number-b.number||a.id.localeCompare(b.id);}
 
 export function ordersForAudience(orders,audience){return orders.filter(order=>audience==='supplier'?order.kind==='supplier':order.kind!=='supplier');}
+
+export function matchesOrderFilter(order,filter,now=new Date()){if(filter==='all')return true;if(filter==='pending')return ['pending','shortage'].includes(order.status);if(filter==='today')return isToday(order,now);if(filter==='attention')return isLate(order,now)||order.status==='shortage';if(filter==='late')return isLate(order,now);return order.status===filter;}
