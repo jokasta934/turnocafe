@@ -21,6 +21,6 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "miniflare": "5.20261210.0",
-    "wrangler": "4.174.0"
+    "wrangler": "4.176.0"
   }
 }
