@@ -34,3 +34,10 @@ test('selector de persona separa homónimos por cantón y conserva todos los pro
  const {arcsaPeople,arcsaPersonKey}=await import('../dist/arcsa.js');const rows=[{id:'p1',entrepreneur:'Ana Pérez',canton:'Celica',product:'Café'},{id:'p2',entrepreneur:'Ana Pérez',canton:'Celica',product:'Cacao'},{id:'p3',entrepreneur:'Ana Pérez',canton:'Macará',product:'Miel'}];
  const people=arcsaPeople(rows);assert.equal(people.length,2);assert.equal(people.find(p=>p.canton==='Celica').records.length,2);assert.notEqual(arcsaPersonKey(rows[0]),arcsaPersonKey(rows[2]));assert.equal(people.flatMap(p=>p.records).length,3);
 });
+
+test('marca es independiente del producto y conserva compatibilidad con fichas anteriores',async t=>{
+ const {call}=await setup(t),{arcsaBlankDossier}=await import('../dist/arcsa.js');const dossier={...arcsaBlankDossier(),brandName:'Marca de prueba'};
+ const response=await call('/api/arcsa','POST',{...record,dossier});assert.equal(response.status,201);const saved=(await response.json()).record;assert.equal(saved.dossier.brandName,'Marca de prueba');assert.equal(saved.product,record.product);
+ const other=await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:{...dossier,brandName:'x'.repeat(201)}});assert.equal(other.status,422);
+ const {brandName:ignored,...legacy}=dossier;const oldUpdate=await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:legacy});assert.equal(oldUpdate.status,200);assert.equal((await oldUpdate.json()).record.dossier.brandName,'Marca de prueba');
+});

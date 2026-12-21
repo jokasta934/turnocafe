@@ -1,5 +1,5 @@
 import {priceSupplierItems,supplierCode,supplierKey,supplierLabel,validateSupplier,validateSupplierOrder} from '../dist/suppliers.js';
-import {arcsaBlankDossier,arcsaValidateDossier} from '../dist/arcsa.js';
+import {arcsaFileType,arcsaFileSignature,arcsaBlankDossier,arcsaValidateDossier} from '../dist/arcsa.js';
 import {readDevice,redeemDevice,createDeviceCode,deviceCookie} from './devices.js';
 import {resolveOwnerBusiness} from './owners.js';
 import {validateManualPrices,priceCatalog,validatePriceCatalog,calculatePrice} from '../dist/pricing.js';
@@ -117,26 +117,26 @@ export async function handleApi(request,env,headers){
   if(attachmentRoute){
    const recordId=attachmentRoute[1],attachmentId=attachmentRoute[2],DB=env.DB;
    const record=await DB.prepare('SELECT id FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,recordId).first();if(!record)throw fail(404,'No se encontró la ficha.');
-   if(request.method==='GET'&&!attachmentId){const rows=await DB.prepare('SELECT id,filename,description,size,created_at AS createdAt FROM tc_arcsa_attachments WHERE business_id=? AND record_id=? ORDER BY created_at DESC,id LIMIT 5').bind(business.id,recordId).all();return json({attachments:rows.results});}
+   if(request.method==='GET'&&!attachmentId){const rows=await DB.prepare('SELECT id,filename,description,size,media_type AS mediaType,created_at AS createdAt FROM tc_arcsa_attachments WHERE business_id=? AND record_id=? ORDER BY created_at DESC,id LIMIT 20').bind(business.id,recordId).all();return json({attachments:rows.results});}
    if(request.method==='POST'&&!attachmentId){
-    if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/pdf')throw fail(415,'Adjunta un archivo PDF.');
+    const mediaType=request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();if(!['application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(mediaType))throw fail(415,'Adjunta una foto JPG, PNG, WebP, HEIC o un PDF.');
     let filename,description;try{filename=decodeURIComponent(request.headers.get('x-file-name')??'');description=decodeURIComponent(request.headers.get('x-file-description')??'');}catch{throw fail(422,'El nombre del archivo no es válido.');}
-    if(!safeText(filename,180,true)||(/[\r\n\t]/.test(filename)||!filename.toLowerCase().endsWith('.pdf'))||/[\\/]/.test(filename)||!safeText(description,200))throw fail(422,'Usa un nombre PDF válido y una descripción de hasta 200 caracteres.');
-    const max=5*1024*1024;if(Number(request.headers.get('content-length')||0)>max)throw fail(413,'El PDF supera el límite de 5 MB.');
-    const reader=request.body?.getReader();if(!reader)throw fail(400,'Falta el archivo PDF.');const parts=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw fail(413,'El PDF supera el límite de 5 MB.');}parts.push(value);}
+    if(!safeText(filename,180,true)||(/[\r\n\t]/.test(filename)||arcsaFileType(filename)!==mediaType)||/[\\/]/.test(filename)||!safeText(description,200))throw fail(422,'Usa un nombre de archivo válido y una descripción de hasta 200 caracteres.');
+    const max=5*1024*1024;if(Number(request.headers.get('content-length')||0)>max)throw fail(413,'El archivo supera el límite de 5 MB.');
+    const reader=request.body?.getReader();if(!reader)throw fail(400,'Falta el archivo.');const parts=[];let size=0;while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw fail(413,'El archivo supera el límite de 5 MB.');}parts.push(value);}
     const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
-    if(size<12||new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-'||!new TextDecoder().decode(bytes.subarray(Math.max(0,size-2048))).includes('%%EOF'))throw fail(422,'El archivo no tiene un formato PDF válido.');
-    const id=crypto.randomUUID(),now=new Date().toISOString(),statements=[DB.prepare('INSERT INTO tc_arcsa_attachments(id,business_id,record_id,filename,description,size,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM tc_arcsa_attachments WHERE business_id=? AND record_id=?)<5 AND (SELECT COALESCE(SUM(size),0) FROM tc_arcsa_attachments WHERE business_id=?)+?<=104857600').bind(id,business.id,recordId,filename.trim(),description.trim(),size,now,business.id,recordId,business.id,size)];
+    if(!arcsaFileSignature(bytes,mediaType))throw fail(422,'El contenido no corresponde al tipo de archivo seleccionado.');
+    const id=crypto.randomUUID(),now=new Date().toISOString(),statements=[DB.prepare('INSERT INTO tc_arcsa_attachments(id,business_id,record_id,filename,description,size,created_at,media_type) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM tc_arcsa_attachments WHERE business_id=? AND record_id=?)<20 AND (SELECT COALESCE(SUM(size),0) FROM tc_arcsa_attachments WHERE business_id=?)+?<=104857600').bind(id,business.id,recordId,filename.trim(),description.trim(),size,now,mediaType,business.id,recordId,business.id,size)];
     for(let at=0,index=0;at<size;at+=192*1024,index++)statements.push(DB.prepare('INSERT INTO tc_arcsa_attachment_chunks(attachment_id,position,data) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM tc_arcsa_attachments WHERE id=? AND business_id=?)').bind(id,index,bytes.slice(at,at+192*1024),id,business.id));
-    const results=await DB.batch(statements);if(!results[0].meta.changes)throw fail(409,'La ficha admite hasta 5 PDF y el negocio hasta 100 MB de adjuntos.');
-    return json({attachment:{id,filename:filename.trim(),description:description.trim(),size,createdAt:now}},201);
+    const results=await DB.batch(statements);if(!results[0].meta.changes)throw fail(409,'La ficha admite hasta 20 archivos y el negocio hasta 100 MB de adjuntos.');
+    return json({attachment:{id,filename:filename.trim(),description:description.trim(),size,mediaType,createdAt:now}},201);
    }
    if(request.method==='GET'&&attachmentId){
-    const attachment=await DB.prepare('SELECT filename,size FROM tc_arcsa_attachments WHERE business_id=? AND record_id=? AND id=?').bind(business.id,recordId,attachmentId).first();if(!attachment)throw fail(404,'No se encontró el PDF.');
+    const attachment=await DB.prepare('SELECT filename,size,media_type AS mediaType FROM tc_arcsa_attachments WHERE business_id=? AND record_id=? AND id=?').bind(business.id,recordId,attachmentId).first();if(!attachment)throw fail(404,'No se encontró el archivo.');
     const {results:chunks}=await DB.prepare('SELECT position,data FROM tc_arcsa_attachment_chunks WHERE attachment_id=? ORDER BY position').bind(attachmentId).all();
-    const bytes=new Uint8Array(attachment.size);let at=0;for(let i=0;i<chunks.length;i++){const part=new Uint8Array(chunks[i].data);if(chunks[i].position!==i||at+part.length>bytes.length)throw fail(503,'No se pudo recuperar el PDF completo.');bytes.set(part,at);at+=part.length;}
-    if(at!==bytes.length)throw fail(503,'No se pudo recuperar el PDF completo.');
-    return new Response(bytes,{headers:{...Object.fromEntries(headers),'Content-Type':'application/pdf','Content-Length':String(bytes.length),'Content-Disposition':`attachment; filename="Adjunto.pdf"; filename*=UTF-8''${encodeURIComponent(attachment.filename).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16))}`,'Cache-Control':'private, no-store','Vary':'Cookie','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff'}});
+    const bytes=new Uint8Array(attachment.size);let at=0;for(let i=0;i<chunks.length;i++){const part=new Uint8Array(chunks[i].data);if(chunks[i].position!==i||at+part.length>bytes.length)throw fail(503,'No se pudo recuperar el archivo completo.');bytes.set(part,at);at+=part.length;}
+    if(at!==bytes.length)throw fail(503,'No se pudo recuperar el archivo completo.');
+    return new Response(bytes,{headers:{...Object.fromEntries(headers),'Content-Type':attachment.mediaType,'Content-Length':String(bytes.length),'Content-Disposition':`attachment; filename="Adjunto"; filename*=UTF-8''${encodeURIComponent(attachment.filename).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16))}`,'Cache-Control':'private, no-store','Vary':'Cookie','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff'}});
    }
    throw fail(405,'Operación no disponible para este adjunto.');
   }
@@ -156,7 +156,7 @@ export async function handleApi(request,env,headers){
     savedDossier=JSON.parse(current.dossier_json);
     if(!Number.isSafeInteger(input.version)||input.version!==current.version)throw fail(409,'El registro cambió en otro equipo. Cierra y vuelve a abrir su ficha.');
    }
-   const dossier=input.dossier===undefined?savedDossier:input.dossier;if(input.dossier!==undefined){const error=arcsaValidateDossier(dossier);if(error)throw fail(422,error);}
+   const dossier=input.dossier===undefined?savedDossier:input.dossier;if(input.dossier!==undefined){const error=arcsaValidateDossier(dossier);if(error)throw fail(422,error);if(arcsaMatch&&dossier.brandName===undefined&&savedDossier.brandName!==undefined)dossier.brandName=savedDossier.brandName;}
    const values=[input.entrepreneur.trim(),input.canton.trim(),input.product.trim(),input.notificationType,(input.notes??'').trim(),JSON.stringify(dossier)];
    try{
     const result=arcsaMatch?await env.DB.prepare('UPDATE tc_arcsa_records SET entrepreneur=?,canton=?,product=?,notification_type=?,notes=?,dossier_json=?,version=version+1,updated_at=? WHERE business_id=? AND id=? AND version=?').bind(...values,now,business.id,id,input.version).run():await env.DB.prepare('INSERT INTO tc_arcsa_records(entrepreneur,canton,product,notification_type,notes,dossier_json,updated_at,created_at,business_id,id) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(...values,now,now,business.id,id).run();

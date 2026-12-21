@@ -23,7 +23,7 @@ export const arcsaProductTemplates={
  empanada:{label:'Empanadas de verde',fields:[['filling','Relleno y proveedores','Queso, carne, pollo u otros; indicar proveedores.'],['sale','Estado de venta','Crudas, precocidas o fritas.'],['storage','Refrigeración o congelación','Condiciones de conservación.'],['packaging','Bandeja y film','Características del empaque.']]},
  other:{label:'Otro / personalizar',fields:[['details','Datos personalizados del producto','Escribe los datos que necesitas recoger para este producto.']]}
 };
-export function arcsaBlankDossier(){return {deliveryDate:'',checklist:Object.fromEntries(arcsaChecklist.map(([id])=>[id,null])),productKind:'',responses:{},additionalNotes:''};}
+export function arcsaBlankDossier(){return {brandName:'',deliveryDate:'',checklist:Object.fromEntries(arcsaChecklist.map(([id])=>[id,null])),productKind:'',responses:{},additionalNotes:''};}
 export function arcsaSuggestKind(product=''){
  const text=product.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  for(const [pattern,kind] of [[/empanada/,'empanada'],[/jamaica/,'hibiscus'],[/yogur/,'yogurt'],[/chifle|haba/,'fried'],[/cacao/,'cocoa'],[/mani/,'peanut'],[/miel/,'honey'],[/postre/,'dessert'],[/cafe/,'coffee']])if(pattern.test(text))return kind;
@@ -32,7 +32,8 @@ export function arcsaSuggestKind(product=''){
 export function arcsaValidateDossier(data){
  const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
  const text=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
- if(!object(data)||Object.keys(data).some(k=>!['deliveryDate','checklist','productKind','responses','additionalNotes'].includes(k)))return 'El formulario ARCSA no es válido.';
+ if(!object(data)||Object.keys(data).some(k=>!['deliveryDate','checklist','productKind','responses','additionalNotes','brandName'].includes(k)))return 'El formulario ARCSA no es válido.';
+ if(data.brandName!==undefined&&!text(data.brandName,200))return 'El nombre de la marca admite hasta 200 caracteres.';
  if(!text(data.deliveryDate,10)||(data.deliveryDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.deliveryDate)||!Number.isFinite(Date.parse(data.deliveryDate))||new Date(data.deliveryDate).toISOString().slice(0,10)!==data.deliveryDate)))return 'Revisa la fecha de entrega.';
  if(!text(data.additionalNotes,1500))return 'Las notas adicionales admiten hasta 1500 caracteres.';
  if(data.productKind!==''&&!Object.hasOwn(arcsaProductTemplates,data.productKind))return 'Selecciona un tipo de producto válido.';
@@ -51,4 +52,16 @@ export function arcsaPersonKey(record){return JSON.stringify([record.entrepreneu
 export function arcsaPeople(records){
  const people=new Map();for(const record of records){const id=arcsaPersonKey(record);if(!people.has(id))people.set(id,{id,name:record.entrepreneur,canton:record.canton,records:[]});people.get(id).records.push(record);}
  return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,'es')||a.canton.localeCompare(b.canton,'es'));
+}
+
+export const arcsaFileTypes={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+export function arcsaFileType(filename){const ext=String(filename).toLowerCase().split('.').pop();return Object.hasOwn(arcsaFileTypes,ext)?arcsaFileTypes[ext]:null;}
+export function arcsaFileSignature(bytes,type){
+ const text=(start,end)=>new TextDecoder().decode(bytes.subarray(start,end));
+ if(type==='application/pdf')return bytes.length>=12&&text(0,5)==='%PDF-'&&text(Math.max(0,bytes.length-2048),bytes.length).includes('%%EOF');
+ if(type==='image/jpeg')return bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ if(type==='image/png')return bytes.length>=24&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)&&text(12,16)==='IHDR';
+ if(type==='image/webp')return bytes.length>=20&&text(0,4)==='RIFF'&&text(8,12)==='WEBP'&&['VP8 ','VP8L','VP8X'].includes(text(12,16));
+ if(type==='image/heic'||type==='image/heif')return bytes.length>=24&&text(4,8)==='ftyp'&&['heic','heix','hevc','hevx','mif1','msf1'].some(brand=>{for(let i=8;i<Math.min(bytes.length,64);i+=4)if(text(i,i+4)===brand)return true;return false;});
+ return false;
 }

@@ -21,10 +21,19 @@ test('adjuntos no son visibles ni modificables por otro negocio, anónimos o equ
  const code=(await(await call('/api/devices/pair-code','POST',{label:'Recepción'})).json()).code,linked=await call('/api/devices/redeem','POST',{code},null),Cookie=linked.headers.get('Set-Cookie').split(';')[0];
  assert.equal((await call(path,'GET',undefined,null,{Cookie})).status,403);assert.equal((await call(path+'/'+file.id,'GET',undefined,null,{Cookie})).status,403);assert.equal((await upload('otro.pdf',null,{Cookie})).status,403);assert.equal((await upload('otro.pdf','files-owner',{Origin:'https://evil.test'})).status,403);
 });
-test('rechaza archivos y tamaños inválidos y limita a cinco PDF de forma atómica',async t=>{
+test('rechaza archivos y tamaños inválidos y limita a veinte archivos de forma atómica',async t=>{
  const {DB,call,path,upload}=await setup(t);
  assert.equal((await upload('foto.png')).status,422);assert.equal((await upload('../foto.pdf')).status,422);assert.equal((await upload('foto.pdf','files-owner',{'Content-Type':'text/html'})).status,415);assert.equal((await upload('foto.pdf','files-owner',{},new TextEncoder().encode('<html>falso</html>'))).status,422);assert.equal((await upload('foto.pdf','files-owner',{'Content-Length':String(5242881)})).status,413);
  assert.equal((await upload('foto.pdf','files-owner',{},new Uint8Array(5242881))).status,413);
- const results=await Promise.all(Array.from({length:6},(_,i)=>upload('foto-'+i+'.pdf')));assert.equal(results.filter(r=>r.status===201).length,5);assert.equal(results.filter(r=>r.status===409).length,1);assert.equal((await(await call(path)).json()).attachments.length,5);
- assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_arcsa_attachments').first()).n,5);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_arcsa_attachment_chunks c LEFT JOIN tc_arcsa_attachments a ON a.id=c.attachment_id WHERE a.id IS NULL').first()).n,0);
+ const results=await Promise.all(Array.from({length:21},(_,i)=>upload('foto-'+i+'.pdf')));assert.equal(results.filter(r=>r.status===201).length,20);assert.equal(results.filter(r=>r.status===409).length,1);assert.equal((await(await call(path)).json()).attachments.length,20);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_arcsa_attachments').first()).n,20);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_arcsa_attachment_chunks c LEFT JOIN tc_arcsa_attachments a ON a.id=c.attachment_id WHERE a.id IS NULL').first()).n,0);
+});
+
+test('fotos y PDF múltiples conservan contenido, tipo y aislamiento en la misma ficha',async t=>{
+ const {upload,call,path}=await setup(t);const {readFileSync}=await import('node:fs');const png=new Uint8Array(readFileSync('dist/icons/atempo-mark-32.png'));
+ const one=await upload('etiqueta.png','files-owner',{'Content-Type':'image/png'},png);assert.equal(one.status,201,await one.clone().text());const image=(await one.json()).attachment;assert.equal(image.mediaType,'image/png');
+ const pdf=await upload('formula.pdf');assert.equal(pdf.status,201);const list=(await(await call(path)).json()).attachments;assert.equal(list.length,2);assert.deepEqual(new Set(list.map(x=>x.mediaType)),new Set(['image/png','application/pdf']));const jpg=await upload('producto.jpg','files-owner',{'Content-Type':'image/jpeg'},new Uint8Array(readFileSync('dist/branding/atempo-wordmark.jpg')));assert.equal(jpg.status,201);
+ const download=await call(path+'/'+image.id);assert.equal(download.headers.get('Content-Type'),'image/png');assert.match(download.headers.get('Content-Disposition'),/^attachment;/);assert.deepEqual(new Uint8Array(await download.arrayBuffer()),png);
+ assert.equal((await upload('falso.jpg','files-owner',{'Content-Type':'image/jpeg'},png)).status,422);assert.equal((await upload('script.svg','files-owner',{'Content-Type':'image/svg+xml'},new TextEncoder().encode('<svg/>'))).status,415);
+ assert.equal((await call(path+'/'+image.id,'GET',undefined,'other-owner')).status,404);
 });
