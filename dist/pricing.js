@@ -33,3 +33,11 @@ export function priceReceiptLines(order){
  const result=calculatePrice(order,order.pricing.catalog);
  return ['DESGLOSE DE PRECIO',...result.items.map(x=>`${x.label}: ${x.unit==='unidades'?x.quantity:x.quantity.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')} ${x.unit} x ${money(x.rateCents)} = ${money(x.amountCents)}`),result.totalCents===null?'Subtotal calculado: '+money(result.subtotalCents):'TOTAL: '+money(result.totalCents),...result.pending.map(x=>'Pendiente: '+x),'Base de cobro: peso del café trillado.','Importes en USD. No acredita pago.'];
 }
+
+export function validateManualPrices(value){
+ if(value===undefined||value===null)return '';
+ const amount=v=>v===null||Number.isSafeInteger(v)&&v>=0&&v<=100000000;
+ if(typeof value!=='object'||Array.isArray(value)||!amount(value.totalCents)||!Array.isArray(value.processes)||value.processes.length>10||new Set(value.processes.map(x=>x?.stage)).size!==value.processes.length||value.processes.some(x=>!x||!Object.hasOwn(defaultPriceCatalog.services,x.stage)||!amount(x.amountCents))||typeof value.notes!=='string'||value.notes.length>500||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value.notes))return 'Revisa los precios manuales: importes positivos con hasta dos decimales y notas de hasta 500 caracteres.';
+ return '';
+}
+export function manualPriceLines(order){const prices=order.manualPrices;return [...(prices?.processes??[]).filter(x=>x.amountCents!==null).map(x=>x.stage+': '+money(x.amountCents)+' (ingresado por el empleado)'),prices?.totalCents===null||prices?.totalCents===undefined?'Precio: pendiente de ingresar':'TOTAL INGRESADO: '+money(prices.totalCents),...(prices?.notes?['Notas del precio: '+prices.notes]:[])];}

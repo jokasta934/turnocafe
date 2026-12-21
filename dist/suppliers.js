@@ -1,3 +1,4 @@
+import {manualPriceLines} from './pricing.js';
 import {normalizeCustomerName,parseCustomerCSV} from './customers.js';
 const supplierText=(v,n,required=false)=>typeof v==='string'&&v.length<=n&&(!required||v.trim())&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v);
 const supplierPlain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).some(k=>['__proto__','constructor','prototype'].includes(k));
@@ -6,11 +7,11 @@ export const supplierProducts=Object.freeze([
  ...[[35,225],[125,600],[250,900],[700,1700],[1000,2400],[2000,4400],[1,7500],[4000,8200]].map(([size,unitPriceCents])=>Object.freeze({id:'coconut-'+(size===1?'gallon':size),product:'Aceite de coco',size,unit:size===1?'galón':'ml',unitPriceCents}))
 ]);
 export function supplierProductLabel(item){return `${item.product} · ${item.size??item.grams} ${item.unit??'g'}`;}
-export function supplierCatalogItem(id,quantity,missingQuantity=0){const p=supplierProducts.find(p=>p.id===id);return p?{productId:p.id,product:p.product,size:p.size,unit:p.unit,unitPriceCents:p.unitPriceCents,quantity,missingQuantity}:null;}
+export function supplierCatalogItem(id,quantity,missingQuantity=0){const p=supplierProducts.find(p=>p.id===id);return p?{productId:p.id,product:p.product,size:p.size,unit:p.unit,unitPriceCents:null,quantity,missingQuantity}:null;}
 export function priceSupplierItems(items){return items.map(item=>item.productId?supplierCatalogItem(item.productId,item.quantity,item.missingQuantity??0):{product:item.product,grams:item.grams,quantity:item.quantity,missingQuantity:item.missingQuantity??0});}
 export function supplierTotal(order){let subtotalCents=0,pending=false;for(const item of order.items??[]){if(!Number.isSafeInteger(item.unitPriceCents)||item.unitPriceCents<0)pending=true;else subtotalCents+=item.unitPriceCents*item.quantity;}return {subtotalCents,totalCents:pending?null:subtotalCents};}
 export function supplierMoney(cents){return '$'+(cents/100).toFixed(2);}
-export function supplierTotalLabel(order){const total=supplierTotal(order);return total.totalCents===null?'Subtotal conocido: '+supplierMoney(total.subtotalCents)+' · Total pendiente de precios': 'Total: '+supplierMoney(total.totalCents);}
+export function supplierTotalLabel(order){return manualPriceLines(order).join(' · ');}
 export function supplierCode(number){return 'PR-'+String(number).padStart(6,'0');}
 export function supplierKey(name,branch=''){return JSON.stringify([normalizeCustomerName(name),normalizeCustomerName(branch)]);}
 export function supplierLabel(supplier){return supplier.name+(supplier.branch?' · '+supplier.branch:'');}
@@ -32,7 +33,7 @@ export function validateSupplierOrder(value){
  if(value.status==='delivered'&&value.items.some(i=>i.missingQuantity>0))return 'Completa los faltantes antes de confirmar la entrega total.';
  return '';
 }
-export function supplierItemLines(order){return (order.items??[]).map(i=>`${supplierProductLabel(i)} · ${i.quantity} ${i.productId?'unidades':'fundas'}${i.missingQuantity?' · Faltan '+i.missingQuantity:''}${i.productId?' · '+(Number.isSafeInteger(i.unitPriceCents)?supplierMoney(i.unitPriceCents)+' c/u · '+supplierMoney(i.unitPriceCents*i.quantity):'Precio por confirmar'):''}`);}
+export function supplierItemLines(order){return (order.items??[]).map(i=>`${supplierProductLabel(i)} · ${i.quantity} ${i.productId?'unidades':'fundas'}${i.missingQuantity?' · Faltan '+i.missingQuantity:''}`);}
 export function parseSupplierCSV(source){
  const parsed=parseCustomerCSV(source),headers=parsed.headers.map(normalizeCustomerName),find=pattern=>headers.findIndex(h=>pattern.test(h)),name=find(/nombre|proveedor|empresa|establecimiento/),branch=find(/sucursal|local|sede/),phone=find(/telefono|celular|movil/),address=find(/direccion/),notes=find(/nota|observacion/);if(name<0)throw Error('El CSV necesita una columna Nombre o Proveedor.');
  return parsed.rows.map(row=>({name:(row[name]??'').trim(),branch:branch<0?'':(row[branch]??'').trim(),phone:phone<0?'':(row[phone]??'').trim(),address:address<0?'':(row[address]??'').trim(),notes:notes<0?'':(row[notes]??'').trim()}));

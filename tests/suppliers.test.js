@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
-import {validOrders,receiptLines} from '../dist/domain.js';
+import {isLate,isToday,validOrders,receiptLines} from '../dist/domain.js';
 import {supplierProducts,supplierCatalogItem,supplierTotal,parseSupplierCSV,validateSupplierOrder} from '../dist/suppliers.js';
 const supplier={name:'Zerimar',branch:'Rodríguez',phone:'0991234567',address:'Dirección de prueba',notes:''};
 const order={kind:'supplier',supplier,items:[{product:'Natural',grams:400,quantity:10,missingQuantity:0},{product:'Natural',grams:200,quantity:10,missingQuantity:0},{product:'Especial',grams:250,quantity:10,missingQuantity:0}],instructions:'Entregar por la mañana',due:'2026-12-30T17:00',status:'pending'};
@@ -24,15 +24,18 @@ test('recepción puede gestionar proveedores pero no importar bases ni acceder a
 });
 test('importación CSV reconoce sucursal y evita duplicados; cantidades inválidas se rechazan',async t=>{const {call,create}=await setup(t);const rows=parseSupplierCSV('Nombre,Sucursal,Celular,Dirección,Notas\nZerimar,Rodríguez,0991234567,Centro,Entrega semanal');assert.equal(rows[0].branch,'Rodríguez');let result=await call('/api/suppliers/import','POST',{suppliers:rows});assert.equal((await result.json()).created,1);result=await call('/api/suppliers/import','POST',{suppliers:rows});assert.equal((await result.json()).skipped,1);for(const data of [{...order,items:[]},{...order,items:[{product:'Natural',grams:400,quantity:0}]},{...order,status:'shortage'}]){assert.ok(validateSupplierOrder(data));assert.equal((await create(data)).status,422);}});
 
-test('catálogo calcula aceites en centavos, distingue galón y 4000 ml y deja café pendiente',async t=>{
+test('catálogo conserva productos sin cálculo automático y admite precio manual independiente de cantidades',async t=>{
  const {create,call}=await setup(t);assert.equal(supplierProducts.length,12);
- const items=[supplierCatalogItem('coconut-35',3),supplierCatalogItem('coconut-gallon',1),supplierCatalogItem('coconut-4000',2)];
- assert.equal(supplierTotal({items}).totalCents,24575);
- items[0].unitPriceCents=1;
- const response=await create({...order,items});assert.equal(response.status,201,await response.clone().text());const saved=(await response.json()).order;assert.equal(saved.items[0].unitPriceCents,225);assert.equal(supplierTotal(saved).totalCents,24575);
- assert.match(receiptLines(saved).join('\n'),/1 galón/);assert.match(receiptLines(saved).join('\n'),/4000 ml/);assert.match(receiptLines(saved).join('\n'),/Total: \$245.75/);
- const mixed=[...saved.items,supplierCatalogItem('traditional-400',2)];assert.equal(supplierTotal({items:mixed}).totalCents,null);assert.equal(supplierTotal({items:mixed}).subtotalCents,24575);
- const update=await call('/api/orders/'+saved.id,'PUT',{...saved,items:saved.items.map((item,n)=>({...item,quantity:n===0?4:item.quantity}))});assert.equal(update.status,200);assert.equal(supplierTotal((await update.json()).order).totalCents,24800);
- assert.equal((await create({...order,items:[{...items[0],productId:'unknown'}]})).status,422);
- assert.equal((await create({...order,items:[{...items[0],unit:'g'}]})).status,422);
+ const items=[supplierCatalogItem('coconut-35',3),supplierCatalogItem('coconut-gallon',1),supplierCatalogItem('coconut-4000',2)];items[0].unitPriceCents=1;
+ const response=await create({...order,items});assert.equal(response.status,201);const saved=(await response.json()).order;assert.equal(saved.items[0].unitPriceCents,null);assert.equal(saved.manualPrices,null);
+ assert.match(receiptLines(saved).join('\n'),/1 galón/);assert.match(receiptLines(saved).join('\n'),/4000 ml/);assert.doesNotMatch(receiptLines(saved).join('\n'),/c\/u|Subtotal|\$245/);
+ const manualPrices={totalCents:10000,processes:[],notes:'Descuento acordado'};
+ const update=await call('/api/orders/'+saved.id,'PUT',{...saved,manualPrices,items:saved.items.map((item,n)=>({...item,quantity:n===0?4:item.quantity}))});assert.equal(update.status,200);const updated=(await update.json()).order;assert.deepEqual(updated.manualPrices,manualPrices);assert.match(receiptLines(updated).join('\n'),/TOTAL INGRESADO: \$100.00/);
+ assert.equal((await create({...order,items:[{...items[0],productId:'unknown'}]})).status,422);assert.equal((await create({...order,items:[{...items[0],unit:'g'}]})).status,422);
+});
+
+test('pedido de proveedor admite entrega sin fecha y registra llegada sin atraso ficticio',async t=>{
+ const {create,call}=await setup(t);const response=await create({...order,due:null,createdAt:'2000-01-01T00:00:00Z'});assert.equal(response.status,201);const saved=(await response.json()).order;assert.equal(saved.due,null);assert.notEqual(saved.createdAt,'2000-01-01T00:00:00Z');assert.ok(validOrders([saved]));assert.equal(isLate(saved),false);assert.equal(isToday(saved),false);const lines=receiptLines(saved).join('\n');assert.match(lines,/Fecha del pedido:/);assert.match(lines,/Sin fecha de entrega/);assert.doesNotMatch(lines,/1970|Invalid Date/);
+ const updated=await call('/api/orders/'+saved.id,'PUT',{...saved,instructions:'Revisado sin fecha de entrega'});assert.equal(updated.status,200);const edited=(await updated.json()).order;assert.equal(edited.createdAt,saved.createdAt);assert.equal(edited.due,null);
+ assert.equal((await create({...order,due:'fecha incorrecta'})).status,422);
 });

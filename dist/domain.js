@@ -1,10 +1,10 @@
 import {supplierTotal,supplierTotalLabel,validateSupplierOrder,supplierItemLines} from './suppliers.js';
-import {calculatePrice,priceReceiptLines} from './pricing.js';
+import {validateManualPrices,manualPriceLines,calculatePrice,priceReceiptLines} from './pricing.js';
 export const STORAGE_KEY='turnocafe.orders.v1';
 export const statuses={pending:'Pendiente',ready:'Listo para retirar',delivered:'Entregado',shortage:'Falta de producción'};
 export function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-export function isLate(order,now=new Date()){return order.status!=='delivered'&&new Date(order.due).getTime()<now.getTime();}
-export function isToday(order,now=new Date()){return new Date(order.due).toDateString()===now.toDateString();}
+export function isLate(order,now=new Date()){return !!order.due&&order.status!=='delivered'&&new Date(order.due).getTime()<now.getTime();}
+export function isToday(order,now=new Date()){return !!order.due&&new Date(order.due).toDateString()===now.toDateString();}
 export function nextNumber(orders){return Math.max(0,...orders.map(o=>o.number))+1;}
 export const bagOptions=['Transparente de libra','Negra de libra','Negra pequeña','Plateada de kilo'];
 export const serviceOptions=['Tostar','Moler','Empaquetar','Muestra/cata','Secado','Trillado','Mallado','Selección','Granel','Otro servicio'];
@@ -45,7 +45,8 @@ export function validOrders(data){
  return data.every(o=>{
   if(!object(o)||!text(o.id,100,true)||!/^[A-Za-z0-9-]+$/.test(o.id)||ids.has(o.id)||!Number.isSafeInteger(o.number)||o.number<1||numbers.has(o.number))return false;
   ids.add(o.id);numbers.add(o.number);
-  if(!text(o.client,100,true)||!text(o.service,200,true)||!text(o.instructions,2000)||!date(o.createdAt)||!date(o.due)||typeof o.status!=='string'||!Object.hasOwn(statuses,o.status))return false;
+  if(!text(o.client,100,true)||!text(o.service,200,true)||!text(o.instructions,2000)||!date(o.createdAt)||!(o.kind==='supplier'&&(o.due===null||o.due===undefined||o.due==='')||date(o.due))||typeof o.status!=='string'||!Object.hasOwn(statuses,o.status))return false;
+  if(validateManualPrices(o.manualPrices))return false;
   if(o.kind!==undefined&&!['client','supplier'].includes(o.kind))return false;
   if(o.kind==='supplier')return !validateSupplierOrder(o);
   if(o.status==='shortage')return false;
@@ -63,7 +64,7 @@ export function readOrders(raw){
  const data=JSON.parse(raw);if(!validOrders(data))throw Error('Invalid stored orders');return data;
 }
 export function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
-export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado','Código cliente','Unidad','Teléfono','Fecha de ingreso','Tipos y pesos (lb)','Pesos por proceso (lb)','Notas','Observaciones','Fundas reales','Peso trillado para cobro (lb)','Subtotal USD','Total USD','Precios pendientes','Tipo de pedido','Código proveedor','Presentaciones y faltantes'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??'',o.customerCode??'',o.weightUnit??'kg',o.intake?.phone??'',o.intake?.receivedDate??'',(o.intake?.lots??[]).map(x=>x.type+': '+(x.weightLb??'')).join('; '),(o.intake?.weights??[]).map(x=>x.stage+': '+x.weightLb).join('; '),o.intake?.notes??'',o.intake?.observations??'',o.packaging?.actualBagCount??'',o.intake?.weights?.find(w=>w.stage==='Trillado')?.weightLb??'',o.kind==='supplier'?supplierTotal(o).subtotalCents/100:o.pricing?calculatePrice(o,o.pricing.catalog).subtotalCents/100:'',o.kind==='supplier'?(supplierTotal(o).totalCents===null?'':supplierTotal(o).totalCents/100):o.pricing&&calculatePrice(o,o.pricing.catalog).totalCents!==null?calculatePrice(o,o.pricing.catalog).totalCents/100:'',o.pricing?calculatePrice(o,o.pricing.catalog).pending.join('; '):'Sin calcular',o.kind==='supplier'?'Proveedor':'Cliente',o.supplierCode??'',supplierItemLines(o).join('; ')])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
+export function toCSV(orders){return '\uFEFF'+[['Número','Cliente','Servicios','Peso total recibido','Tipo de tueste','Tipo de molienda','Tipo de funda','Peso por funda (g)','Cantidad y otras indicaciones del empaque','Otras instrucciones','Retiro','Estado','Creado','Listo para retirar','Entregado','Código cliente','Unidad','Teléfono','Fecha de ingreso','Tipos y pesos (lb)','Pesos por proceso (lb)','Notas','Observaciones','Fundas reales','Peso trillado para cobro (lb)','Subtotal USD','Total USD','Precios pendientes','Tipo de pedido','Código proveedor','Presentaciones y faltantes','Precios por proceso USD','Notas del precio'],...orders.map(o=>[String(o.number).padStart(3,'0'),o.client,o.service,o.weight,o.roast??'',o.grind??'',o.packaging?.bagType??'',o.packaging?.gramsPerBag??'',o.packaging?.presentation??'',o.instructions,o.due,statuses[o.status],o.createdAt,o.readyAt??'',o.deliveredAt??'',o.customerCode??'',o.weightUnit??'kg',o.intake?.phone??'',o.intake?.receivedDate??'',(o.intake?.lots??[]).map(x=>x.type+': '+(x.weightLb??'')).join('; '),(o.intake?.weights??[]).map(x=>x.stage+': '+x.weightLb).join('; '),o.intake?.notes??'',o.intake?.observations??'',o.packaging?.actualBagCount??'',o.intake?.weights?.find(w=>w.stage==='Trillado')?.weightLb??'','',o.manualPrices?.totalCents===null||o.manualPrices?.totalCents===undefined?'':o.manualPrices.totalCents/100,o.manualPrices?.totalCents===null||o.manualPrices?.totalCents===undefined?'Precio manual pendiente':'',o.kind==='supplier'?'Proveedor':'Cliente',o.supplierCode??'',supplierItemLines(o).join('; '),(o.manualPrices?.processes??[]).filter(x=>x.amountCents!==null).map(x=>x.stage+': '+(x.amountCents/100).toFixed(2)).join('; '),o.manualPrices?.notes??''])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
 
 export const coffeeTypes=['Bola','Lavado','Honey','Verde'];
 export const weightStages=['Muestra/cata','Secado','Trillado','Mallado','Selección','Tostar','Moler','Empaquetar'];
@@ -79,7 +80,7 @@ export function validateIntake(value,total,unit){
  return '';
 }
 export function receiptLines(order,business={}){
- if(order.kind==='supplier')return [business.name||'Atempo',business.receiptDetails||'','PEDIDO DE PROVEEDOR',`Pedido #${String(order.number).padStart(3,'0')}`,`Estado: ${statuses[order.status]}`,`Proveedor: ${order.client}`,`Código: ${order.supplierCode||'Pendiente'}`,`Teléfono: ${order.supplier?.phone||'Sin registrar'}`,`Entrega prevista: ${order.due.replace('T',' ')}`,...supplierItemLines(order),order.instructions?'Indicaciones: '+order.instructions:'',supplierTotalLabel(order),'Orden de pedido. No es una factura.'].filter(Boolean);
+ if(order.kind==='supplier')return [business.name||'Atempo',business.receiptDetails||'','PEDIDO DE PROVEEDOR',`Pedido #${String(order.number).padStart(3,'0')}`,`Estado: ${statuses[order.status]}`,`Proveedor: ${order.client}`,`Código: ${order.supplierCode||'Pendiente'}`,`Teléfono: ${order.supplier?.phone||'Sin registrar'}`,`Fecha del pedido: ${new Date(order.createdAt).toLocaleDateString('es-EC',{timeZone:'America/Guayaquil'})}`,order.due?`Entrega prevista: ${order.due.replace('T',' ')}`:'Sin fecha de entrega',...supplierItemLines(order),order.instructions?'Indicaciones: '+order.instructions:'',supplierTotalLabel(order),'Orden de pedido. No es una factura.'].filter(Boolean);
  const format=d=>new Date(d).toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'});
  const lines=[business.name||'Atempo',...(order.customerCode?['Código cliente: '+order.customerCode]:[]),business.receiptDetails||'','ORDEN DE TRABAJO',`Pedido #${String(order.number).padStart(3,'0')}`,`Estado: ${statuses[order.status]}`,`Cliente: ${order.client}`,`Teléfono: ${order.intake?.phone||'Sin registrar'}`,`Ingreso: ${order.intake?.receivedDate||format(order.createdAt)}`,`Entrega prevista: ${order.due.replace('T',' ')}`,`Peso recibido: ${order.weight} ${order.weightUnit||'kg'}`,`Servicios: ${order.service}`];
  for(const lot of order.intake?.lots??[])lines.push(`${lot.type}: ${lot.weightLb===null?'peso sin desglosar':lot.weightLb+' lb'}`);
@@ -89,6 +90,10 @@ export function receiptLines(order,business={}){
  const weights=order.intake?.weights??[];
  if(weights.length){const initial=order.weightUnit==='lb'?order.weight:order.weight/0.45359237,last=weights.at(-1).weightLb,diff=initial-last;lines.push(`Diferencia entrada / último peso: ${diff.toFixed(2)} lb (${(diff/initial*100).toFixed(1)}%)`);}
  if(order.intake?.notes)lines.push('Notas: '+order.intake.notes);if(order.instructions)lines.push('Instrucciones: '+order.instructions);if(order.intake?.observations)lines.push('Observaciones: '+order.intake.observations);
- lines.push(...priceReceiptLines(order));
+ lines.push(...manualPriceLines(order));
  lines.push('Identificar saco y botes con este número.','Orden de trabajo. No es una factura.');return lines.filter(Boolean);
 }
+
+export function compareArrival(a,b){return Date.parse(a.createdAt)-Date.parse(b.createdAt)||a.number-b.number||a.id.localeCompare(b.id);}
+
+export function ordersForAudience(orders,audience){return orders.filter(order=>audience==='supplier'?order.kind==='supplier':order.kind!=='supplier');}
