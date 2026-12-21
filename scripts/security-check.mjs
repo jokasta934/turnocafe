@@ -11,7 +11,7 @@ for(const path of git(['ls-files','-z']).split('\0').filter(Boolean)){
 if(process.argv.includes('--history'))for(const revision of git(['rev-list','--all']).trim().split('\n').filter(Boolean)){
  for(const path of git(['ls-tree','-r','--name-only',revision]).trim().split('\n').filter(Boolean))scan(`${revision.slice(0,8)}:${path}`,git(['show',`${revision}:${path}`]));
 }
-for(const path of ['dist/app.js','dist/dom.js','dist/customers.js','dist/pricing.js','dist/install.js','dist/notifications.js','dist/arcsa.js','lib/arcsa-pdf.js']){
+for(const path of ['dist/app.js','dist/dom.js','dist/customers.js','dist/pricing.js','dist/install.js','dist/notifications.js','dist/arcsa.js','dist/suppliers.js','lib/arcsa-pdf.js']){
  const text=readFileSync(path,'utf8');
  if(/\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval|new Function)\b/.test(text))failures.push(`Operación DOM peligrosa: ${path}`);
 }
