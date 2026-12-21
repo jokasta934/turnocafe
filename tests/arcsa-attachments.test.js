@@ -37,3 +37,11 @@ test('fotos y PDF múltiples conservan contenido, tipo y aislamiento en la misma
  assert.equal((await upload('falso.jpg','files-owner',{'Content-Type':'image/jpeg'},png)).status,422);assert.equal((await upload('script.svg','files-owner',{'Content-Type':'image/svg+xml'},new TextEncoder().encode('<svg/>'))).status,415);
  assert.equal((await call(path+'/'+image.id,'GET',undefined,'other-owner')).status,404);
 });
+
+test('adjuntos de cada apartado se guardan y consultan por separado',async t=>{
+ const {upload,call,path}=await setup(t);const fields=['name','brand','formula','primaryPackaging','secondaryPackaging','process','coding'];
+ for(const field of fields){const response=await upload(field+'.pdf','files-owner',{'X-File-Field':field});assert.equal(response.status,201,await response.clone().text());const saved=(await response.json()).attachment;assert.equal(saved.fieldKey,field);}
+ for(const field of fields){const result=await call(path+'?field='+field);assert.equal(result.status,200);const files=(await result.json()).attachments;assert.equal(files.length,1);assert.equal(files[0].filename,field+'.pdf');}
+ assert.equal((await(await call(path)).json()).attachments.length,1);
+ assert.equal((await upload('otro.pdf','files-owner',{'X-File-Field':'invented'})).status,422);assert.equal((await call(path+'?field=invented')).status,422);
+});

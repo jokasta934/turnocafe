@@ -41,3 +41,9 @@ test('marca es independiente del producto y conserva compatibilidad con fichas a
  const other=await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:{...dossier,brandName:'x'.repeat(201)}});assert.equal(other.status,422);
  const {brandName:ignored,...legacy}=dossier;const oldUpdate=await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:legacy});assert.equal(oldUpdate.status,200);assert.equal((await oldUpdate.json()).record.dossier.brandName,'Marca de prueba');
 });
+
+test('nombre y marca tienen revisión independiente y cada apartado conserva sus propios datos',async t=>{
+ const {call}=await setup(t),{arcsaBlankDossier,arcsaValidateDossier,arcsaDossierSummary}=await import('../dist/arcsa.js');const dossier=arcsaBlankDossier();dossier.brandName='Marca independiente';dossier.checklist.name=true;dossier.checklist.brand=false;dossier.sectionDetails={formula:'Café 100 %',primaryPackaging:'Funda PET',secondaryPackaging:'Caja',process:'Tostar y moler',coding:'Lote y fecha'};
+ const res=await call('/api/arcsa','POST',{...record,dossier});assert.equal(res.status,201);const saved=(await res.json()).record;assert.deepEqual(saved.dossier,dossier);assert.deepEqual(arcsaDossierSummary(dossier),{yes:1,no:1,total:11});assert.ok(arcsaValidateDossier({...dossier,sectionDetails:{invented:'No válido'}}));assert.ok(arcsaValidateDossier({...dossier,sectionDetails:{formula:'x'.repeat(1001)}}));
+ const legacy=structuredClone(dossier);delete legacy.checklist.brand;delete legacy.sectionDetails;const update=await call('/api/arcsa/'+saved.id,'PUT',{...saved,dossier:legacy});assert.equal(update.status,200);const updated=(await update.json()).record;assert.equal(updated.dossier.checklist.brand,false);assert.deepEqual(updated.dossier.sectionDetails,dossier.sectionDetails);
+});
