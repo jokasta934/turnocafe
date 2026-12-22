@@ -27,3 +27,17 @@ test('guardar y reintentar conserva la ficha sin duplicar pedidos; editar no con
  const listing=await (await api('/api/orders','GET')).json();assert.equal(listing.orders.length,1);
  const bad=await api('/api/orders','POST',{...order,intake:{...intake,phone:'a'.repeat(31)}},'reception-submit-002');assert.equal(bad.status,422);
 });
+test('variedades personalizadas se validan y conservan al guardar, editar y exportar',async t=>{
+ const customIntake={...intake,lots:[{type:'Lavado',weightLb:12},{type:'Bourbon amarillo',weightLb:8}]};
+ assert.equal(validateIntake(customIntake,20,'lb'),'');
+ for(const lots of [[{type:'',weightLb:null}],[{type:'x'.repeat(81),weightLb:null}],[{type:'Lavado',weightLb:null},{type:'lavado',weightLb:null}],[{type:'Bourbon\nextra',weightLb:null}],Array.from({length:13},(_,i)=>({type:'Variedad '+i,weightLb:null}))])assert.ok(validateIntake({...intake,lots},20,'lb'));
+ assert.ok(validateIntake({...customIntake,lots:[{type:'Bourbon',weightLb:19}]},20,'lb'));
+ const DB=localDatabase();t.after(()=>DB.close());
+ const api=(path,method,data)=>handleApi(new Request('https://test.local'+path,{method,headers:{'oai-authenticated-user-id':'custom-coffee-owner','oai-authenticated-user-email':'coffee@test.local',Origin:'https://test.local','Content-Type':'application/json',...(method==='POST'?{'Idempotency-Key':'custom-coffee-submit-001'}:{})},...(data?{body:JSON.stringify(data)}:{})}),{DB,LOCAL_PREVIEW:true},new Headers());
+ assert.equal((await api('/api/business','PUT',{name:'Variedades de prueba'})).status,200);
+ const created=await api('/api/orders','POST',{...order,intake:customIntake});assert.equal(created.status,201);
+ const saved=(await created.json()).order;assert.deepEqual(saved.intake.lots,customIntake.lots);
+ assert.ok(receiptLines(saved).join('\n').includes('Bourbon amarillo: 8 lb'));assert.ok(toCSV([saved]).includes('Bourbon amarillo: 8'));
+ const changed=await api('/api/orders/'+saved.id,'PUT',{...saved,intake:{...customIntake,lots:[{type:'Geisha',weightLb:20}]}});assert.equal(changed.status,200);assert.equal((await changed.json()).order.intake.lots[0].type,'Geisha');
+ const listing=await (await api('/api/orders','GET')).json();assert.equal(listing.orders[0].intake.lots[0].type,'Geisha');
+});

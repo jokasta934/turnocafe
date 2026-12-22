@@ -71,7 +71,7 @@ export const weightStages=['Muestra/cata','Secado','Trillado','Mallado','Selecci
 export function validateIntake(value,total,unit){
  if(value===undefined)return '';
  if(!object(value)||!text(value.phone,30)||!text(value.notes,1000)||!text(value.observations,1000)||!/^\d{4}-\d{2}-\d{2}$/.test(value.receivedDate)||!Number.isFinite(Date.parse(value.receivedDate+'T12:00:00')))return 'Revisa el teléfono, la fecha de ingreso y las notas.';
- if(!Array.isArray(value.lots)||value.lots.length>4||new Set(value.lots.map(x=>x?.type)).size!==value.lots.length||value.lots.some(x=>!object(x)||!coffeeTypes.includes(x.type)||(x.weightLb!==null&&(!Number.isFinite(x.weightLb)||x.weightLb<=0||x.weightLb>100000))))return 'Revisa los tipos de café y sus pesos en libras.';
+ if(!Array.isArray(value.lots)||value.lots.length>12||new Set(value.lots.map(x=>typeof x?.type==='string'?x.type.trim().toLocaleLowerCase('es'):'')).size!==value.lots.length||value.lots.some(x=>!object(x)||!text(x.type,80)||!x.type.trim()||x.type!==x.type.trim()||/[\u0000-\u001f\u007f]/.test(x.type)||(x.weightLb!==null&&(!Number.isFinite(x.weightLb)||x.weightLb<=0||x.weightLb>100000))))return 'Revisa los tipos de café y sus pesos en libras.';
  if(value.lots.length&&value.lots.every(x=>x.weightLb!==null)){
   const sum=value.lots.reduce((a,x)=>a+x.weightLb,0),lb=unit==='lb'?total:total/0.45359237;
   if(Math.abs(sum-lb)>0.02)return 'La suma del peso por tipo debe coincidir con el peso total recibido.';
