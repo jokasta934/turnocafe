@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
 import {handleApi} from '../worker/api.js';
-import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush,deliverOrderUpdatePush} from '../worker/push.js';
+import {allowedPushEndpoint,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush,deliverOrderUpdatePush,deliverActivityPush,orderReminderNotification} from '../worker/push.js';
 const b64=value=>Buffer.from(value).toString('base64url');
 async function setup(t){
  const DB=localDatabase();t.after(()=>DB.close());const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
@@ -182,4 +182,21 @@ test('dos cambios simultáneos de estado generan un solo evento y revocar cancel
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_order_events').first()).n,1);
  await call('/api/devices/'+device.id+'/revoke','POST',{});assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM tc_push_order_event_deliveries').first()).n,0);
  await deliverOrderUpdatePush(env,null,mock);assert.equal(sent.length,0);
+});
+
+test('alertas manuales se entregan por push con reintentos, enlace exacto y aislamiento',async t=>{
+ const {DB,env,call,subscribe,subscription,order,sent,mock}=await setup(t);await subscribe();
+ const linked=await linkDevice(call),androidSub={...subscription,endpoint:'https://fcm.googleapis.com/'+crypto.randomUUID()};
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription:androidSub},null,{Cookie:linked.cookie})).status,200);
+ await subscribe('owner-two',{...subscription,endpoint:'https://web.push.apple.com/other-'+crypto.randomUUID()});
+ const saved=(await(await order()).json()).order,path='/api/orders/'+saved.id+'/remind',wakes=[];env.onActivity=id=>wakes.push(id);
+ assert.equal((await call(path,'POST',{})).status,202);assert.equal(wakes.length,1);
+ await deliverActivityPush(env,wakes[0],async()=>new Response(null,{status:503}));
+ assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM tc_push_reminder_deliveries WHERE state='pending' AND attempts=1").first()).n,2);
+ await DB.prepare('UPDATE tc_push_reminder_deliveries SET next_at=0').run();await deliverActivityPush(env,wakes[0],mock);
+ assert.deepEqual(new Set(sent.map(x=>x.endpoint)),new Set([subscription.endpoint,androidSub.endpoint]));
+ await deliverActivityPush(env,wakes[0],mock);assert.equal(sent.length,2);
+ for(const order_type of ['client','supplier']){const n=orderReminderNotification({event_id:wakes[0],order_id:saved.id,number:saved.number,order_type});assert.equal(n.orderId,saved.id);assert.equal(n.url,'/?pedido='+saved.id);assert.match(n.title,order_type==='supplier'?/proveedor/:/cliente/);}
+ await DB.prepare('UPDATE tc_order_reminders SET created_at=0').run();assert.equal((await call(path,'POST',{})).status,202);
+ assert.equal((await call('/api/orders/'+saved.id,'DELETE',{version:saved.version})).status,200);await deliverActivityPush(env,wakes[1],mock);assert.equal(sent.length,2);
 });
