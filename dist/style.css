@@ -99,3 +99,5 @@ button.stat{text-align:left;color:inherit;font:inherit;transition:background .18
 .confirmation-print-status{margin:0;padding:0 24px 16px;color:var(--green);font-size:13px;line-height:1.5}#confirm-dialog .dialog-footer{flex-wrap:wrap;gap:10px}
 
 .coffee-types{background:#f8faf5}.coffee-types>.field-hint:first-of-type{margin:0 0 14px}.coffee-types .lot-entry{padding:10px;border:1px solid var(--line);border-radius:8px;background:white}.custom-coffee-entry{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:white}.custom-coffee-entry label{margin:0}.custom-coffee-entry button{grid-column:1/-1;justify-self:start}.coffee-types>button{margin-top:4px}@media(max-width:560px){.custom-coffee-entry{grid-template-columns:1fr}}
+
+#arcsa-holder-dialog{width:min(760px,calc(100vw - 24px))}#arcsa-holder-fields label{min-width:0}#arcsa-holder-content{margin-top:18px}#arcsa-holder-fields textarea{width:100%}

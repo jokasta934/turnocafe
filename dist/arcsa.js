@@ -1,6 +1,7 @@
 // Transcription of the supplied checklist. Blank answers are not a negative answer.
 export const arcsaChecklist=[
  ['name','Nombre del producto','Tal como irá en la etiqueta.'],
+ ['sanitaryNotification','¿Tiene o tuvo notificación sanitaria?','Indica si el producto tiene o tuvo una notificación sanitaria. Puedes anotar su número y otros detalles en las notas.'],
  ['brand','Marca','Nombre de la marca que irá en la etiqueta. ¿Está registrada en SENADI?'],
  ['formula','Fórmula con porcentajes','Ingredientes y aditivos con porcentajes que sumen 100 %, de mayor a menor.'],
  ['presentations','Presentaciones (contenido neto)','Todas las presentaciones que se venderán: g, ml o unidades.'],
@@ -38,7 +39,7 @@ export function arcsaValidateDossier(data){
  if(!text(data.deliveryDate,10)||(data.deliveryDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.deliveryDate)||!Number.isFinite(Date.parse(data.deliveryDate))||new Date(data.deliveryDate).toISOString().slice(0,10)!==data.deliveryDate)))return 'Revisa la fecha de entrega.';
  if(!text(data.additionalNotes,1500))return 'Las notas adicionales admiten hasta 1500 caracteres.';
  if(data.productKind!==''&&!Object.hasOwn(arcsaProductTemplates,data.productKind))return 'Selecciona un tipo de producto válido.';
- if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>!(id==='brand'&&data.checklist[id]===undefined)&&![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de Información del producto.';
+ if(!object(data.checklist)||Object.keys(data.checklist).some(id=>!arcsaChecklist.some(([key])=>id===key))||arcsaChecklist.some(([id])=>!(['brand','sanitaryNotification'].includes(id)&&data.checklist[id]===undefined)&&![null,true,false].includes(data.checklist[id])))return 'Marca Sí, No o Sin revisar en cada dato de Información del producto.';
  if(data.sectionNotes!==undefined&&(!object(data.sectionNotes)||Object.entries(data.sectionNotes).some(([id,value])=>!arcsaChecklist.some(([key])=>id===key)||!text(value,500))))return 'Las notas de cada apartado admiten hasta 500 caracteres.';
  if(data.sectionDetails!==undefined&&(!object(data.sectionDetails)||Object.entries(data.sectionDetails).some(([key,value])=>!['formula','primaryPackaging','secondaryPackaging','process','coding'].includes(key)||!text(value,1000))))return 'Cada apartado de información del producto admite hasta 1000 caracteres.';
  if(!object(data.responses))return 'Revisa los datos adicionales del producto.';
@@ -70,3 +71,21 @@ export function arcsaFileSignature(bytes,type){
 }
 
 export const arcsaFileFields=['name','brand','formula','primaryPackaging','secondaryPackaging','process','coding'];
+
+export const arcsaHolderFields=[
+ ['legalName','Nombre o razón social','text',200],['tradeName','Nombre comercial / marca','text',200],
+ ['representative','Representante legal','text',200],['identity','Cédula','text',30],
+ ['address','Dirección del lugar de elaboración','textarea',500],['reference','Coordenadas / referencia','textarea',500],
+ ['phone','Teléfono','tel',30],['email','Correo electrónico','email',254],
+ ['organization','Tipo de organización','select',['Persona natural','Asociación / EPS','Compañía']],
+ ['signature','Firma electrónica','select',['Vigente','Vencida','No tiene']],['signatureExpiry','Vencimiento de firma electrónica','date',10],
+ ['taxRegistration','Registro tributario','select',['RUC','RISE','No tiene']],['taxNumber','N.º de RUC / RISE','text',30],
+ ['sriStatus','Estado en el SRI','select',['Activo','Suspendido']],['activity','Actividad económica registrada','textarea',500],
+ ['activityMatches','¿Coincide en el producto?','select',['Sí','No']]
+];
+export function arcsaBlankHolder(){return Object.fromEntries(arcsaHolderFields.map(([id])=>[id,'']));}
+export function arcsaValidateHolder(data){
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!arcsaHolderFields.some(([id])=>id===key)))return 'La ficha del titular no es válida.';
+ for(const [id,label,type,limit] of arcsaHolderFields){const value=data[id];if(typeof value!=='string'||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))return 'Revisa '+label+'.';if(type==='select'){if(value!==''&&!limit.includes(value))return 'Selecciona una opción válida en '+label+'.';}else if(value.length>limit)return label+' supera el tamaño permitido.';if(type==='date'&&value&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))return 'Revisa el vencimiento de la firma electrónica.';if(type==='email'&&value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))return 'Revisa el correo electrónico del titular.';}
+ return '';
+}

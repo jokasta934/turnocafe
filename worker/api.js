@@ -1,5 +1,5 @@
 import {priceSupplierItems,supplierCode,supplierKey,supplierLabel,validateSupplier,validateSupplierOrder} from '../dist/suppliers.js';
-import {arcsaFileFields,arcsaFileType,arcsaFileSignature,arcsaBlankDossier,arcsaValidateDossier} from '../dist/arcsa.js';
+import {arcsaBlankHolder,arcsaValidateHolder,arcsaFileFields,arcsaFileType,arcsaFileSignature,arcsaBlankDossier,arcsaValidateDossier} from '../dist/arcsa.js';
 import {readDevice,redeemDevice,createDeviceCode,deviceCookie} from './devices.js';
 import {resolveOwnerBusiness} from './owners.js';
 import {validateManualPrices,priceCatalog,validatePriceCatalog,calculatePrice} from '../dist/pricing.js';
@@ -57,7 +57,7 @@ async function ensureSupplier(env,businessId,input){
  return supplierFromRow(await env.DB.prepare('SELECT * FROM tc_suppliers WHERE business_id=? AND match_key=?').bind(businessId,supplierKey(input.name,input.branch??'')).first());
 }
 async function attachSupplier(env,businessId,order){let supplier;if(order.supplierId){const row=await env.DB.prepare('SELECT * FROM tc_suppliers WHERE business_id=? AND id=?').bind(businessId,order.supplierId).first();if(!row)throw fail(422,'El proveedor no pertenece a este negocio.');supplier=supplierFromRow(row);}else supplier=await ensureSupplier(env,businessId,order.supplier);order.supplierId=supplier.id;order.supplierCode=supplier.code;order.supplier={name:supplier.name,branch:supplier.branch,phone:supplier.phone,address:supplier.address};order.client=supplierLabel(supplier);order.pricing=null;}
-function arcsaFromRow(row){const {dossier_json,...record}=row;return {...record,dossier:JSON.parse(dossier_json||'{}')};}
+function arcsaFromRow(row){const {dossier_json,holder_json,...record}=row;return {...record,dossier:JSON.parse(dossier_json||'{}'),...(holder_json?{holder:JSON.parse(holder_json)}:{})};}
 function activityDeliveries(DB,eventId){return DB.prepare('INSERT INTO tc_push_activity_deliveries(event_id,subscription_id,next_at) SELECT e.id,s.id,? FROM tc_activity_events e JOIN tc_push_subscriptions s ON s.business_id=e.business_id WHERE e.id=? ON CONFLICT DO NOTHING').bind(Date.now(),eventId);}
 function notifyActivity(env,eventId){if(env.ENQUEUE_PUSH&&env.onActivity){try{env.onActivity(eventId);}catch{}}}
 async function revokeBusinessDevice(env,businessId,deviceId){
@@ -117,9 +117,19 @@ export async function handleApi(request,env,headers){
    if(supplierMatch[2]&&request.method==='POST'){const now=new Date().toISOString();await env.DB.prepare('UPDATE tc_suppliers SET last_no_order_at=?,updated_at=?,version=version+1 WHERE business_id=? AND id=?').bind(now,now,business.id,row.id).run();return json({supplier:supplierFromRow(await env.DB.prepare('SELECT * FROM tc_suppliers WHERE business_id=? AND id=?').bind(business.id,row.id).first())});}
    if(!supplierMatch[2]&&request.method==='PUT'){const input=await body(request),error=validateSupplier(input);if(error)throw fail(422,error);if(!Number.isSafeInteger(input.version))throw fail(409,'Vuelve a abrir la ficha del proveedor.');let result;try{result=await env.DB.prepare('UPDATE tc_suppliers SET name=?,branch=?,phone=?,address=?,notes=?,match_key=?,updated_at=?,version=version+1 WHERE business_id=? AND id=? AND version=?').bind(input.name.trim(),(input.branch??'').trim(),(input.phone??'').trim(),(input.address??'').trim(),(input.notes??'').trim(),supplierKey(input.name,input.branch??''),new Date().toISOString(),business.id,row.id,input.version).run();}catch(e){if(/UNIQUE constraint/.test(e.message))throw fail(409,'Ese proveedor y sucursal ya existen.');throw e;}if(!result.meta.changes)throw fail(409,'La ficha cambió. Vuelve a abrirla.');return json({supplier:supplierFromRow(await env.DB.prepare('SELECT * FROM tc_suppliers WHERE business_id=? AND id=?').bind(business.id,row.id).first())});}
   }
+  const holderRoute=url.pathname.match(/^\/api\/arcsa-holders\/([a-zA-Z0-9-]{8,100})$/);
+  if(holderRoute&&['GET','PUT'].includes(request.method)){
+   if(role!=='owner')throw fail(403,'Solo el dueño puede consultar ARCSA.');
+   const person=await env.DB.prepare('SELECT entrepreneur,canton FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,holderRoute[1]).first();if(!person)throw fail(404,'No se encontró la persona.');
+   if(request.method==='PUT'){
+    const input=await body(request),error=arcsaValidateHolder(input.holder);if(error)throw fail(422,error);if(!Number.isSafeInteger(input.version)||input.version<0)throw fail(409,'Vuelve a abrir la ficha del titular.');
+    const result=await env.DB.prepare('INSERT INTO tc_arcsa_holders(business_id,entrepreneur,canton,data_json,version,updated_at) SELECT ?,?,?,?,1,? WHERE ?=0 OR EXISTS(SELECT 1 FROM tc_arcsa_holders WHERE business_id=? AND entrepreneur=? AND canton=? AND version=?) ON CONFLICT(business_id,entrepreneur,canton) DO UPDATE SET data_json=excluded.data_json,version=tc_arcsa_holders.version+1,updated_at=excluded.updated_at WHERE tc_arcsa_holders.version=?').bind(business.id,person.entrepreneur,person.canton,JSON.stringify(input.holder),new Date().toISOString(),input.version,business.id,person.entrepreneur,person.canton,input.version,input.version).run();if(!result.meta.changes)throw fail(409,'La ficha cambió en otro equipo. Vuelve a seleccionar la persona antes de guardar.');
+   }
+   const saved=await env.DB.prepare('SELECT data_json,version FROM tc_arcsa_holders WHERE business_id=? AND entrepreneur=? AND canton=?').bind(business.id,person.entrepreneur,person.canton).first();return json({holder:saved?JSON.parse(saved.data_json):arcsaBlankHolder(),version:saved?.version??0});
+  }
   if(url.pathname==='/api/arcsa'&&request.method==='GET'){
    const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página no válida.');
-   const rows=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json FROM tc_arcsa_records WHERE business_id=? ORDER BY entrepreneur COLLATE NOCASE,id LIMIT 500 OFFSET ?').bind(business.id,offset).all();
+   const rows=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json,(SELECT h.data_json FROM tc_arcsa_holders h WHERE h.business_id=tc_arcsa_records.business_id AND h.entrepreneur=tc_arcsa_records.entrepreneur AND h.canton=tc_arcsa_records.canton) AS holder_json FROM tc_arcsa_records WHERE business_id=? ORDER BY entrepreneur COLLATE NOCASE,id LIMIT 500 OFFSET ?').bind(business.id,offset).all();
    return json({records:rows.results.map(arcsaFromRow),hasMore:rows.results.length===500});
   }
   const attachmentRoute=url.pathname.match(/^\/api\/arcsa\/([a-zA-Z0-9-]{8,100})\/attachments(?:\/([a-zA-Z0-9-]{8,100}))?$/);
@@ -151,7 +161,7 @@ export async function handleApi(request,env,headers){
   }
   const arcsaMatch=url.pathname.match(/^\/api\/arcsa\/([a-zA-Z0-9-]{8,100})$/);
   if(arcsaMatch&&request.method==='GET'){
-   const record=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,arcsaMatch[1]).first();
+   const record=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json,(SELECT h.data_json FROM tc_arcsa_holders h WHERE h.business_id=tc_arcsa_records.business_id AND h.entrepreneur=tc_arcsa_records.entrepreneur AND h.canton=tc_arcsa_records.canton) AS holder_json FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,arcsaMatch[1]).first();
    if(!record)throw fail(404,'No se encontró el registro.');return json({record:arcsaFromRow(record)});
   }
   if((url.pathname==='/api/arcsa'&&request.method==='POST')||(arcsaMatch&&request.method==='PUT')){
@@ -165,13 +175,13 @@ export async function handleApi(request,env,headers){
     savedDossier=JSON.parse(current.dossier_json);
     if(!Number.isSafeInteger(input.version)||input.version!==current.version)throw fail(409,'El registro cambió en otro equipo. Cierra y vuelve a abrir su ficha.');
    }
-   const dossier=input.dossier===undefined?savedDossier:input.dossier;if(input.dossier!==undefined){const error=arcsaValidateDossier(dossier);if(error)throw fail(422,error);if(arcsaMatch){if(dossier.brandName===undefined&&savedDossier.brandName!==undefined)dossier.brandName=savedDossier.brandName;if(dossier.sectionDetails===undefined&&savedDossier.sectionDetails!==undefined)dossier.sectionDetails=savedDossier.sectionDetails;if(dossier.sectionNotes===undefined&&savedDossier.sectionNotes!==undefined)dossier.sectionNotes=savedDossier.sectionNotes;if(dossier.checklist.brand===undefined&&savedDossier.checklist?.brand!==undefined)dossier.checklist.brand=savedDossier.checklist.brand;}}
+   const dossier=input.dossier===undefined?savedDossier:input.dossier;if(input.dossier!==undefined){const error=arcsaValidateDossier(dossier);if(error)throw fail(422,error);if(arcsaMatch){if(dossier.brandName===undefined&&savedDossier.brandName!==undefined)dossier.brandName=savedDossier.brandName;if(dossier.sectionDetails===undefined&&savedDossier.sectionDetails!==undefined)dossier.sectionDetails=savedDossier.sectionDetails;if(dossier.sectionNotes===undefined&&savedDossier.sectionNotes!==undefined)dossier.sectionNotes=savedDossier.sectionNotes;if(dossier.checklist.brand===undefined&&savedDossier.checklist?.brand!==undefined)dossier.checklist.brand=savedDossier.checklist.brand;if(dossier.checklist.sanitaryNotification===undefined&&savedDossier.checklist?.sanitaryNotification!==undefined)dossier.checklist.sanitaryNotification=savedDossier.checklist.sanitaryNotification;}}
    const values=[input.entrepreneur.trim(),input.canton.trim(),input.product.trim(),input.notificationType,(input.notes??'').trim(),JSON.stringify(dossier)];
    try{
     const result=arcsaMatch?await env.DB.prepare('UPDATE tc_arcsa_records SET entrepreneur=?,canton=?,product=?,notification_type=?,notes=?,dossier_json=?,version=version+1,updated_at=? WHERE business_id=? AND id=? AND version=?').bind(...values,now,business.id,id,input.version).run():await env.DB.prepare('INSERT INTO tc_arcsa_records(entrepreneur,canton,product,notification_type,notes,dossier_json,updated_at,created_at,business_id,id) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(...values,now,now,business.id,id).run();
     if(arcsaMatch&&!result.meta.changes)throw fail(409,'El registro cambió en otro equipo. Vuelve a abrir su ficha.');
    }catch(error){if(/UNIQUE constraint failed/.test(error.message))throw fail(409,'Este emprendedor y producto ya están registrados en este cantón.');throw error;}
-   const record=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,id).first();return json({record:arcsaFromRow(record)},arcsaMatch?200:201);
+   const record=await env.DB.prepare('SELECT id,entrepreneur,canton,product,notification_type AS notificationType,notes,version,dossier_json,(SELECT h.data_json FROM tc_arcsa_holders h WHERE h.business_id=tc_arcsa_records.business_id AND h.entrepreneur=tc_arcsa_records.entrepreneur AND h.canton=tc_arcsa_records.canton) AS holder_json FROM tc_arcsa_records WHERE business_id=? AND id=?').bind(business.id,id).first();return json({record:arcsaFromRow(record)},arcsaMatch?200:201);
   }
   if(url.pathname==='/api/customers'&&request.method==='GET'){
    const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw fail(422,'Página de clientes no válida.');const rows=await env.DB.prepare('SELECT * FROM tc_customers WHERE business_id=? ORDER BY number LIMIT 500 OFFSET ?').bind(business.id,offset).all();return json({customers:rows.results.map(customerFromRow),hasMore:rows.results.length===500});
