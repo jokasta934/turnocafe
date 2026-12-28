@@ -914,5 +914,13 @@ export const english={
  "Revisa el pedido de {0} #{1}. Toca para abrir la orden.": "Review {0} order #{1}. Tap to open the order.",
  "Las notificaciones están activadas. Te avisaremos de nuevos pedidos y clientes.": "Notifications are enabled. We will notify you about new orders and customers.",
  "Atempo · Prueba en este equipo": "Atempo · Device notification test",
- "Si ves este aviso, el teléfono permite mostrar notificaciones de Atempo.": "If you see this alert, your phone can display Atempo notifications."
+ "Si ves este aviso, el teléfono permite mostrar notificaciones de Atempo.": "If you see this alert, your phone can display Atempo notifications.",
+ "Nuevo": "New",
+ "Listos": "Ready",
+ "Atención": "Attention",
+ "Ver pedido": "View order",
+ "Marcar listo": "Mark ready",
+ "Más acciones del pedido #{0}": "More actions for order #{0}",
+ "Opciones del pedido": "Order options",
+ "Cerrar opciones del pedido": "Close order options"
 };

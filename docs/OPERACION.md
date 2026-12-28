@@ -41,3 +41,9 @@ Los datos del titular se comparten entre los productos de esa persona. Las respu
 ## Idioma y presentación
 
 El selector de la barra superior permite elegir español o inglés. La preferencia se conserva en ese navegador. Los nombres, notas, instrucciones y demás datos ingresados no se traducen. Los recibos y PDF de ARCSA utilizan las etiquetas del idioma elegido; los documentos ya descargados no cambian. Las suscripciones de notificaciones se actualizan al idioma elegido al abrir la aplicación.
+
+## Uso desde el celular
+
+La cabecera muestra Atempo y el menú. **Nuevo pedido** permanece junto al título. Los botones **Clientes / Proveedores** separan las dos colas; la búsqueda y los filtros **Pendientes, Listos, Hoy y Atención** permiten encontrar el trabajo. La barra inferior lleva a pedidos, clientes e historial.
+
+Las tarjetas mantienen visibles las indicaciones. **Ver pedido** abre sus datos y **Marcar listo / Confirmar entrega** avanza el trabajo con confirmación. El botón de tres puntos reúne imprimir recibo, enviar alerta y eliminar; los pedidos de proveedores incluyen también factura y faltantes. El selector de idioma está dentro del menú en celular.
