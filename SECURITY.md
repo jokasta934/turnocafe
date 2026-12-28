@@ -1,32 +1,39 @@
-# Seguridad del panel del dueño
+# Seguridad de Atempo
 
-## Identidad y autorización
+Atempo se publica en Cloudflare Workers con autenticación propia mediante Better Auth y datos en D1. La aplicación no requiere iniciar sesión con ChatGPT.
 
-La publicación permanece privada. El proveedor de alojamiento verifica la identidad y entrega los encabezados de usuario al Worker. La API exige identificador y correo autenticados; un token de acceso de servicio sin identidad de usuario no permite consultar ni escribir pedidos. No hay contraseñas propias ni registro público.
+## Accesos
 
-Cada consulta y actualización usa el negocio asociado al identificador autenticado, nunca un negocio indicado por el navegador. La base vincula un negocio por dueño. Autorizar un comprador en el proveedor de acceso debe hacerse después de verificar que tiene derecho al servicio; este panel no implementa cobros ni suscripciones. No abrir la aplicación a usuarios anónimos ni confiar en encabezados enviados directamente por visitantes en un alojamiento distinto.
+- Alta de dueños mediante invitaciones privadas; no hay registro público abierto.
+- Contraseñas gestionadas mediante hash por Better Auth y cookies HttpOnly, Secure y SameSite=Strict.
+- El Worker público elimina cabeceras de identidad recibidas y establece la identidad después de comprobar la sesión.
+- Los datos se limitan al negocio autenticado. Recepción y equipos vinculados tienen permisos limitados; administración y ARCSA corresponden al dueño.
+- Los códigos de vinculación son de un solo uso y vencen a los cinco minutos. Los tokens de dispositivos se almacenan como hash y admiten vencimiento y revocación.
+- Cerrar sesión desde un equipo vinculado revoca actualmente su autorización. No se debe confundir esta acción con cerrar la ventana de Atempo.
 
-## Escrituras y datos
+## Aplicación y datos
 
-- Consultas SQL parametrizadas y migraciones schema-only. Ninguna petición crea o altera tablas.
-- Validación de servicios, peso, gramajes, fechas, tamaño y tipos en servidor. JSON limitado a 16 KB por escritura y 2000 pedidos por negocio en esta etapa.
-- Escrituras con JSON, Origin del mismo sitio y comprobación Sec-Fetch-Site; no se habilita CORS para otros sitios.
-- Límite persistente de 180 solicitudes por minuto y dueño, incluyendo consultas. Respuestas 429 con Retry-After. La protección perimetral del proveedor sigue siendo necesaria ante ataques de red.
-- Identificadores de operación evitan duplicados; el número de pedido lo asigna el servidor en una transacción. Versiones impiden que dos equipos sobrescriban un pedido sin advertirlo.
-- Pedidos reales en D1, sin guardado automático de pedidos nuevos en localStorage. Los registros anteriores se conservan para exportarlos; no se importan sin intervención del dueño.
+Validación en servidor, consultas SQL parametrizadas, límites de solicitudes y archivos, comprobación de origen para escrituras, versiones contra sobrescrituras e identificadores para evitar duplicados. Los datos variables se muestran con nodos de texto. CSP, HSTS, nosniff, restricciones de marcos y no-store limitan la ejecución y exposición de contenido.
 
-## Navegador y transporte
+Los adjuntos se limitan por negocio, tipo y tamaño y se descargan con cabeceras restrictivas. Las comprobaciones de firma de archivo son básicas y no sustituyen un antivirus.
 
-Los datos variables se convierten en nodos de texto. La CSP permite scripts, estilos y llamadas API solo del mismo sitio; bloquea código en línea, evaluación dinámica, objetos incrustados y envíos HTML. El servidor añade CSP, frame-ancestors, X-Frame-Options, HSTS, nosniff, Permissions-Policy, no-referrer y no-store también a respuestas de error. HTTPS obligatorio fuera de loopback. Solo se sirven archivos explícitos, no archivos de entorno ni configuración privada.
+La aplicación registra importes manuales y no procesa pagos electrónicos. Una futura pasarela necesitará validación de pagos y webhooks en servidor.
 
-La aplicación no crea cookies de producción: las sesiones y sus cookies son responsabilidad del proveedor de identidad. Si se incorporan contraseñas propias deberá emplearse un proveedor adecuado o hash adaptativo con sal, como Argon2id, con sesiones verificadas, revocables y protegidas en servidor. No almacenar claves de API ni tokens de sesión en el cliente.
+## Secretos y controles continuos
 
-## Vista local
+Las configuraciones y copias privadas se excluyen de Git. Los secretos de producción permanecen en el servidor. No publicar archivos de `.local/`, `.env`, `.dev.vars`, configuraciones locales, copias SQL ni registros que contengan enlaces privados.
 
-El servidor de desarrollo está limitado a 127.0.0.1. El botón de acceso local existe solo en ese servidor, usa un token aleatorio en memoria y una cookie HttpOnly/SameSite=Strict sobre loopback. Los encabezados de identidad recibidos se eliminan antes de asignar el usuario local. El Worker publicado no contiene esa ruta de acceso. No exponer este servidor de desarrollo a internet. SQLite local persiste en `.local/`, fuera de Git.
+GitHub Actions ejecuta pruebas, compilaciones, escaneo de secretos en archivos e historial y auditoría de dependencias. Las acciones se fijan por hash, los permisos del flujo son de lectura y Dependabot propone actualizaciones.
 
-## Comprobaciones
+## Respaldos
 
-No se usan paquetes de aplicación de terceros. CI utiliza Node.js 24, acciones fijadas por SHA y permisos de lectura. Ejecuta pruebas, auditoría de dependencias, revisión de operaciones DOM y patrones de secretos conocidos en archivos e historial. Dependabot propone actualizaciones de acciones y paquetes. El scanner no detecta todos los formatos posibles y las pruebas no certifican ausencia total de vulnerabilidades.
+La restauración local y la recuperación en una base D1 temporal se probaron el 28 de diciembre de 2026. Se corrigió el formato de los bloques de adjuntos del SQL exportado para que puedan reimportarse en D1 sin superar el límite de tamaño de instrucción. La aplicación y sus datos originales no se modificaron en esa prueba.
 
-Mantener copias y una política de recuperación del negocio antes de un uso de producción. La prueba actual no implementa restauración administrativa, retención configurable, auditoría de acciones completa, emparejamiento de equipos ni impresión. El dictado puede usar el servicio de voz del navegador y requiere permiso del usuario.
+Procedimiento y resultados: [Respaldos y recuperación](docs/RESPALDOS-Y-RECUPERACION.md).
+Revisión detallada y límites: [Revisión de seguridad](docs/REVISION-SEGURIDAD.md).
+
+## Protección de las cuentas de infraestructura
+
+GitHub y Cloudflare deben tener verificación en dos pasos y códigos de recuperación guardados por su titular. No guardar esos códigos, QR o semillas de autenticador en el repositorio ni compartirlos en el chat. El estado de MFA se confirma en cada cuenta; no se considera activado hasta completar y verificar su configuración.
+
+Las comprobaciones automatizadas no certifican ausencia de vulnerabilidades. Las reglas del firewall, los permisos de la cuenta y las restauraciones periódicas requieren mantenimiento.
