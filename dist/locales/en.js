@@ -922,5 +922,6 @@ export const english={
  "Marcar listo": "Mark ready",
  "Más acciones del pedido #{0}": "More actions for order #{0}",
  "Opciones del pedido": "Order options",
- "Cerrar opciones del pedido": "Close order options"
+ "Cerrar opciones del pedido": "Close order options",
+ "Cargando Atempo": "Loading Atempo"
 };

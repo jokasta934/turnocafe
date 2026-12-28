@@ -47,3 +47,9 @@ El selector de la barra superior permite elegir español o inglés. La preferenc
 La cabecera muestra Atempo y el menú. **Nuevo pedido** permanece junto al título. Los botones **Clientes / Proveedores** separan las dos colas; la búsqueda y los filtros **Pendientes, Listos, Hoy y Atención** permiten encontrar el trabajo. La barra inferior lleva a pedidos, clientes e historial.
 
 Las tarjetas mantienen visibles las indicaciones. **Ver pedido** abre sus datos y **Marcar listo / Confirmar entrega** avanza el trabajo con confirmación. El botón de tres puntos reúne imprimir recibo, enviar alerta y eliminar; los pedidos de proveedores incluyen también factura y faltantes. El selector de idioma está dentro del menú en celular.
+
+## Inicio de la aplicación
+
+Atempo presenta el logo en tamaño contenido y lo desplaza hacia la cabecera al mostrar el esqueleto de la interfaz. El esqueleto permanece mientras se comprueban el acceso y los pedidos; no utiliza datos anteriores. La pantalla de acceso solo se muestra si hace falta iniciar sesión. Si falla la carga, aparece un mensaje y **Volver a intentar**. Las animaciones respetan la preferencia de movimiento reducido.
+
+El primer aviso visual de una PWA instalada lo genera el sistema a partir del manifiesto. El icono de alta resolución y el color de fondo están definidos allí; su renovación en una instalación existente depende del navegador.

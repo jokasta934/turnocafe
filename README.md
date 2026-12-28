@@ -102,7 +102,7 @@ npm run build:cloudflare
 npm audit --audit-level=low
 ```
 
-La última verificación documentada incluye **139 pruebas aprobadas**, revisión de secretos en archivos e historial y restauración del respaldo en una base temporal de Cloudflare. El resultado de CI del commit actual puede consultarse en el enlace superior.
+La última verificación documentada incluye **143 pruebas aprobadas**, revisión de secretos en archivos e historial y restauración del respaldo en una base temporal de Cloudflare. El resultado de CI del commit actual puede consultarse en el enlace superior.
 
 La revisión cubre autorización, separación de negocios, validación en servidor, CSRF, protección del renderizado, límites, duplicados, conflictos de edición, adjuntos y recuperación. Consulta el [informe](docs/REVISION-SEGURIDAD.md) para conocer su alcance y limitaciones.
 

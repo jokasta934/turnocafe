@@ -2,7 +2,7 @@ import {build as bundlePdf} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const assets={};
-for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['polish.css','text/css; charset=utf-8'],['mobile.css','text/css; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
+for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['polish.css','text/css; charset=utf-8'],['mobile.css','text/css; charset=utf-8'],['startup.css','text/css; charset=utf-8'],['startup.js','text/javascript; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
 for(const size of [32,180,192,512]){
  const asset={type:'image/png',body:readFileSync('dist/icons/atempo-mark-'+size+'.png').toString('base64'),encoding:'base64'};
  assets['/icons/atempo-mark-'+size+'.png']=asset;
@@ -18,6 +18,7 @@ for(const file of ['i18n.js','locales/en.js'])assets['/'+file]={type:'text/javas
 assets['/arcsa.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/arcsa.js','utf8')};
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
 assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
+assets['/branding/atempo-mark-hd.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-mark-hd.jpg').toString('base64'),encoding:'base64'};
 assets['/branding/atempo-wordmark.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-wordmark.jpg').toString('base64'),encoding:'base64'};
 if(process.env.ATEMPO_BUILD_TARGET==='cloudflare')assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-auth" content="password"></head>').replace('id="signin-link"','hidden id="signin-link"');
 const fingerprint=createHash('sha256').update(JSON.stringify(assets));

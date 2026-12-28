@@ -1,3 +1,4 @@
+import {createStartupTransition} from './startup.js';
 import {t,getLanguage,locale,initLanguage} from './i18n.js';
 import {supplierProducts,supplierCatalogItem,supplierProductLabel,supplierTotalLabel,supplierMoney,supplierLabel,validateSupplier,validateSupplierOrder,supplierItemLines,parseSupplierCSV} from './suppliers.js';
 import {arcsaHolderFields,arcsaBlankHolder,arcsaValidateHolder,arcsaFileFields,arcsaFileType,arcsaChecklist,arcsaProductTemplates,arcsaBlankDossier,arcsaSuggestKind,arcsaValidateDossier,arcsaDossierSummary,arcsaPeople,arcsaPersonKey} from './arcsa.js';
@@ -15,9 +16,12 @@ let suppliers=[],supplierEditing=null,supplierLoading=0;
 let invoiceOrder=null,invoiceFiles=[],invoiceBusy=false,invoiceEpoch=0;
 let arcsaAttachmentField='name',arcsaAttachmentsRecord=null,arcsaAttachmentEpoch=0,arcsaAttachmentBusy=false,arcsaAttachments=[];
 let arcsaRecords=[],arcsaEditing=null,arcsaEpoch=0,arcsaSaving=false,arcsaDossierDraft=null,arcsaAdditionalEditing=null,arcsaAdditionalLoading=0;
-function finishStartup(){const screen=$('#startup-screen');screen.hidden=true;screen.setAttribute('aria-busy','false');}
-function beginStartup(){const screen=$('#startup-screen');screen.hidden=false;screen.setAttribute('aria-busy','true');$('#startup-message').textContent=t("Iniciando Atempo…");$('#startup-retry').hidden=true;$('#access-screen').hidden=true;$('#owner-shell').hidden=true;}
-function failStartup(){const screen=$('#startup-screen');screen.hidden=false;screen.setAttribute('aria-busy','false');$('#access-screen').hidden=true;$('#owner-shell').hidden=true;$('#startup-message').textContent=navigator.onLine?t("No se pudo iniciar Atempo. Vuelve a intentarlo."):t("Sin conexión. Conéctate a internet y vuelve a intentarlo.");$('#startup-retry').hidden=false;}
+const startup=createStartupTransition({reducedMotion:()=>matchMedia('(prefers-reduced-motion: reduce)').matches,paint:phase=>{
+ const screen=$('#startup-screen');screen.dataset.phase=phase;screen.hidden=phase==='hidden';screen.setAttribute('aria-busy',String(!['hidden','error'].includes(phase)));
+}});
+function finishStartup(){return startup.finish().then(finished=>{if(finished){$('#owner-shell').inert=false;$('#access-screen').inert=false;}return finished;});}
+function beginStartup(){startup.begin();$('#startup-message').textContent=t("Iniciando Atempo…");$('#startup-retry').hidden=true;$('#access-screen').hidden=true;$('#owner-shell').hidden=true;$('#owner-shell').inert=true;$('#access-screen').inert=true;}
+function failStartup(){startup.fail();$('#access-screen').hidden=true;$('#owner-shell').hidden=true;$('#startup-message').textContent=navigator.onLine?t("No se pudo iniciar Atempo. Vuelve a intentarlo."):t("Sin conexión. Conéctate a internet y vuelve a intentarlo.");$('#startup-retry').hidden=false;}
 // Shared motion: visual feedback never delays data changes or network requests.
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const activeMotion=new Map(),closingDialogs=new WeakMap();
@@ -175,7 +179,7 @@ function applyBusiness(value){business=value;$('#business-name').textContent=val
 async function bootstrap(){
  if(startupInProgress)return;startupInProgress=true;beginStartup();
  try{const data=await api('/api/bootstrap',{signal:AbortSignal.timeout(10000)});ownerUser=data.user;applyAccessRole(data.user.role??'owner');localPreview=data.localPreview;$('#owner-email').textContent=data.user.email;$('#local-banner').hidden=!localPreview;
-  if(!data.business){finishStartup();openBusiness(true);return;}applyBusiness(data.business);await loadOrders();$('#owner-shell').hidden=false;finishStartup();revealSurface($('.app'));if(tvRequested)tvMode(true);scheduleSync();
+  if(!data.business){await finishStartup();openBusiness(true);return;}applyBusiness(data.business);await loadOrders();$('#owner-shell').hidden=false;if(tvRequested)await tvMode(true);await finishStartup();revealSurface($('.app'));scheduleSync();
  }catch(error){if([401,403].includes(error.status))showAccess(error.message);else failStartup();}finally{startupInProgress=false;if(!$('#owner-shell').hidden)showPendingNotificationOrder();}
 }
 $('#startup-retry').onclick=()=>bootstrap();
