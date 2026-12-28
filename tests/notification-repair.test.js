@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {createTranslator} from '../dist/i18n.js';
 import {readFileSync} from 'node:fs';
 async function setup(){
  const elements=new Map(),handlers={},calls=[],notices=[];let subscription;
@@ -8,8 +9,8 @@ async function setup(){
  subscription=makeSubscription('https://fcm.googleapis.com/old-fixture');
  const reg={update:async()=>calls.push({action:'worker-update'}),pushManager:{getSubscription:async()=>subscription,subscribe:async options=>{calls.push({action:'subscribe-browser',options});subscription=makeSubscription('https://fcm.googleapis.com/new-fixture');return subscription;}},showNotification:async(title,options)=>notices.push({title,options})};
  const document={querySelector:selector=>{if(selector==='meta[name=atempo-auth]')return {content:'password'};if(!elements.has(selector))elements.set(selector,{hidden:false,disabled:false,textContent:''});return elements.get(selector);},addEventListener:(name,handler)=>handlers[name]=handler};
- const context={document,navigator:{userAgent:'Android',platform:'Linux',maxTouchPoints:1,serviceWorker:{ready:Promise.resolve(reg)}},window:{PushManager:{},Notification:{}},Notification:{permission:'granted'},matchMedia:()=>({matches:true}),Uint8Array,atob,setTimeout,clearTimeout,AbortSignal,fetch:async(path,options)=>{calls.push({path,body:options.body?JSON.parse(options.body):null});return {ok:true,json:async()=>path.endsWith('/config')?{publicKey:'AA'}:path.endsWith('/status')?{subscribed:true}:{ok:true}};}};
- vm.runInNewContext(readFileSync('dist/notifications.js','utf8').replace('export async function','async function'),context);
+ const context={t:createTranslator('es'),getLanguage:()=> 'es',document,navigator:{userAgent:'Android',platform:'Linux',maxTouchPoints:1,serviceWorker:{ready:Promise.resolve(reg)}},window:{PushManager:{},Notification:{}},Notification:{permission:'granted'},matchMedia:()=>({matches:true}),Uint8Array,atob,setTimeout,clearTimeout,AbortSignal,fetch:async(path,options)=>{calls.push({path,body:options.body?JSON.parse(options.body):null});return {ok:true,json:async()=>path.endsWith('/config')?{publicKey:'AA'}:path.endsWith('/status')?{subscribed:true}:{ok:true}};}};
+ vm.runInNewContext(readFileSync('dist/notifications.js','utf8').replace(/^import .*;\n/gm,'').replace('export async function','async function'),context);
  handlers['atempo-role']({detail:'reception'});await new Promise(resolve=>setImmediate(resolve));return {elements,calls,notices,handlers};
 }
 test('reparar avisos renueva la suscripción del navegador y registra la nueva en el servidor',async()=>{

@@ -200,3 +200,22 @@ test('alertas manuales se entregan por push con reintentos, enlace exacto y aisl
  await DB.prepare('UPDATE tc_order_reminders SET created_at=0').run();assert.equal((await call(path,'POST',{})).status,202);
  assert.equal((await call('/api/orders/'+saved.id,'DELETE',{version:saved.version})).status,200);await deliverActivityPush(env,wakes[1],mock);assert.equal(sent.length,2);
 });
+
+test('cada suscripción conserva el idioma elegido sin modificar la autorización',async t=>{
+ const {DB,call,subscription}=await setup(t);
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription,language:'en'})).status,200);
+ assert.equal((await DB.prepare('SELECT language FROM tc_push_subscriptions WHERE endpoint=?').bind(subscription.endpoint).first()).language,'en');
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription,language:'fr'})).status,422);
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription,language:'es'},'owner-two')).status,409);
+ assert.equal((await DB.prepare('SELECT language FROM tc_push_subscriptions WHERE endpoint=?').bind(subscription.endpoint).first()).language,'en');
+ assert.equal((await call('/api/notifications/subscribe','POST',{subscription,language:'es'})).status,200);
+ assert.equal((await DB.prepare('SELECT language FROM tc_push_subscriptions WHERE endpoint=?').bind(subscription.endpoint).first()).language,'es');
+});
+test('avisos en inglés mantienen enlaces y datos del evento sin traducir las etiquetas del equipo',async()=>{
+ const {newOrderNotification,activityNotification}=await import('../worker/push.js');
+ const item={language:'en',event_id:'event-english-123',order_id:'order-english-123',number:7,order_type:'supplier'};
+ const notice=newOrderNotification(item);assert.equal(notice.title,'Atempo · New business account order');assert.equal(notice.body,'business account order #007 was recorded. Tap to view the order.');assert.equal(notice.url,'/?pedido=event-english-123');
+ const reminder=orderReminderNotification(item);assert.match(reminder.body,/business account order #007/);
+ const unlink=activityNotification({...item,kind:'device_unlinked',label:'Recepción <principal>'});assert.equal(unlink.body,'“Recepción <principal>” was unlinked from your business.');
+ assert.equal(newOrderNotification({...item,language:'es'}).title,'Atempo · Nuevo pedido de proveedor');
+});

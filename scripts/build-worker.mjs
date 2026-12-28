@@ -2,7 +2,7 @@ import {build as bundlePdf} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const assets={};
-for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
+for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['polish.css','text/css; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
 for(const size of [32,180,192,512]){
  const asset={type:'image/png',body:readFileSync('dist/icons/atempo-mark-'+size+'.png').toString('base64'),encoding:'base64'};
  assets['/icons/atempo-mark-'+size+'.png']=asset;
@@ -14,6 +14,7 @@ assets['/arcsa-pdf.js']={type:'text/javascript; charset=utf-8',body:pdfBundle.ou
 for(const weight of ['Regular','Bold'])assets['/fonts/NotoSans-'+weight+'.ttf']={type:'font/ttf',body:readFileSync('dist/fonts/NotoSans-'+weight+'.ttf').toString('base64'),encoding:'base64'};
 assets['/fonts/OFL.txt']={type:'text/plain; charset=utf-8',body:readFileSync('dist/fonts/OFL.txt','utf8')};
 assets['/suppliers.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/suppliers.js','utf8')};
+for(const file of ['i18n.js','locales/en.js'])assets['/'+file]={type:'text/javascript; charset=utf-8',body:readFileSync('dist/'+file,'utf8')};
 assets['/arcsa.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/arcsa.js','utf8')};
 assets['/updates.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/updates.js','utf8')};
 assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileSync('dist/app-gestures.js','utf8')};
