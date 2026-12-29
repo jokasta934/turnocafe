@@ -26,3 +26,5 @@ wrangler.local.json
 # Documentos generados y vistas de prueba; revisar antes de publicar un ejemplo.
 output/
 tmp/
+
+.cloudflare-demo/

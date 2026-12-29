@@ -2,7 +2,7 @@ import {build as bundlePdf} from 'esbuild';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const assets={};
-for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['polish.css','text/css; charset=utf-8'],['mobile.css','text/css; charset=utf-8'],['startup.css','text/css; charset=utf-8'],['startup.js','text/javascript; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
+for(const [file,type] of [['index.html','text/html; charset=utf-8'],['style.css','text/css; charset=utf-8'],['polish.css','text/css; charset=utf-8'],['mobile.css','text/css; charset=utf-8'],['startup.css','text/css; charset=utf-8'],['startup.js','text/javascript; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['public-demo.js','text/javascript; charset=utf-8'],['domain.js','text/javascript; charset=utf-8'],['dom.js','text/javascript; charset=utf-8'],['customers.js','text/javascript; charset=utf-8'],['pricing.js','text/javascript; charset=utf-8'],['notifications.js','text/javascript; charset=utf-8'],['install.js','text/javascript; charset=utf-8'],['sw.js','text/javascript; charset=utf-8'],['manifest.webmanifest','application/manifest+json'],['recepcion-windows.cmd','application/octet-stream']])assets['/'+file]={type,body:readFileSync('dist/'+file,'utf8')};
 for(const size of [32,180,192,512]){
  const asset={type:'image/png',body:readFileSync('dist/icons/atempo-mark-'+size+'.png').toString('base64'),encoding:'base64'};
  assets['/icons/atempo-mark-'+size+'.png']=asset;
@@ -21,6 +21,11 @@ assets['/app-gestures.js']={type:'text/javascript; charset=utf-8',body:readFileS
 assets['/branding/atempo-mark-hd.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-mark-hd.jpg').toString('base64'),encoding:'base64'};
 assets['/branding/atempo-wordmark.jpg']={type:'image/jpeg',body:readFileSync('dist/branding/atempo-wordmark.jpg').toString('base64'),encoding:'base64'};
 if(process.env.ATEMPO_BUILD_TARGET==='cloudflare')assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-auth" content="password"></head>').replace('id="signin-link"','hidden id="signin-link"');
+if(process.env.ATEMPO_BUILD_TARGET==='demo'){
+ assets['/index.html'].body=assets['/index.html'].body.replace('</head>','<meta name="atempo-public-demo" content="true"><meta name="atempo-auth" content="demo"><meta name="robots" content="noindex,nofollow"></head>').replace('<title>Atempo · Panel del dueño</title>','<title>Atempo · Demo pública</title>');
+ const manifest=JSON.parse(assets['/manifest.webmanifest'].body);manifest.id='/atempo-demo';manifest.name='Atempo Demo';manifest.short_name='Atempo Demo';manifest.description='Demostración pública con datos ficticios y cambios locales por pestaña.';assets['/manifest.webmanifest'].body=JSON.stringify(manifest);
+ delete assets['/recepcion-windows.cmd'];delete assets['/sw.js'];assets['/robots.txt']={type:'text/plain; charset=utf-8',body:'User-agent: *\nDisallow: /\n'};
+}
 const fingerprint=createHash('sha256').update(JSON.stringify(assets));
 for(const file of readdirSync('worker').filter(file=>file.endsWith('.js')).sort())fingerprint.update(file).update(readFileSync('worker/'+file));
 fingerprint.update(readFileSync('scripts/build-worker.mjs')).update(readFileSync('scripts/build-cloudflare.mjs'));
@@ -30,6 +35,7 @@ assets['/version.json']={type:'application/json; charset=utf-8',body:JSON.string
 assets['/index.html'].body=assets['/index.html'].body.replace('</head>',`<meta name="atempo-version" content="${version}"></head>`);
 const headers=Object.fromEntries(readFileSync('dist/_headers','utf8').split('\n').filter(line=>line.startsWith('  ')).map(line=>{const at=line.indexOf(':');return [line.slice(0,at).trim(),line.slice(at+1).trim()];}));
 mkdirSync('dist/server',{recursive:true});mkdirSync('dist/.openai',{recursive:true});
+if(process.env.ATEMPO_BUILD_TARGET==='demo')writeFileSync('dist/server/demo-assets.js','export const assets='+JSON.stringify(assets)+';\nexport const securityHeaders='+JSON.stringify(headers)+';\n');
 const pricing=readFileSync('dist/pricing.js','utf8').replace(/export /g,'');
 const domain=readFileSync('dist/domain.js','utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'');
 const customers=readFileSync('dist/customers.js','utf8').replace(/export /g,'');

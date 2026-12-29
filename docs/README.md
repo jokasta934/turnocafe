@@ -3,6 +3,7 @@
 | Documento | Contenido |
 | --- | --- |
 | [Presentación del proyecto](../README.md) | Problema, funciones, tecnologías y alcance actual. |
+| [Demo pública](DEMO.md) | Prueba sin cuenta, datos ficticios y aislamiento de producción. |
 | [Instalación](INSTALACION.md) | Desarrollo local y preparación de una publicación propia. |
 | [Arquitectura](ARQUITECTURA.md) | Componentes, flujo de datos y decisiones técnicas. |
 | [Operación](OPERACION.md) | Pedidos, equipos, notificaciones, pantalla e impresión. |

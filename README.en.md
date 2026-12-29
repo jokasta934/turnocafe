@@ -4,7 +4,7 @@
 
 **Clear orders. Connected teams. Organized work.**
 
-[Español](README.md) · [Application](https://atempo.turno-cafe.workers.dev/) · [Architecture](docs/ARQUITECTURA.md) · [Security](SECURITY.md)
+[Español](README.md) · [Public demo](https://atempo-demo.turno-cafe.workers.dev/) · [Private application](https://atempo.turno-cafe.workers.dev/) · [Architecture](docs/ARQUITECTURA.md) · [Security](SECURITY.md)
 
 Atempo is an installable web application that connects reception, production and business owners. It started with a real coffee factory's workflow: orders scattered across WhatsApp messages and notebooks, missing instructions and unclear production queues.
 
@@ -25,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:4178`, choose the local preview and configure a test business. Local data stays in the ignored `.local/` directory. Production access requires authorization; public source code does not grant access to customer records.
+Open `http://127.0.0.1:4178`, choose the local preview and configure a test business. Local data stays in the ignored `.local/` directory. The public demo works without signing in and uses fictional records saved only in each visitor’s tab. Its separate static server has no database bindings and rejects business API routes. Production access requires authorization; public source code does not grant access to customer records. See [demo details](docs/DEMO.md).
 
 ```sh
 npm run check

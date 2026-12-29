@@ -923,5 +923,17 @@ export const english={
  "Más acciones del pedido #{0}": "More actions for order #{0}",
  "Opciones del pedido": "Order options",
  "Cerrar opciones del pedido": "Close order options",
- "Cargando Atempo": "Loading Atempo"
+ "Cargando Atempo": "Loading Atempo",
+ "Demo pública": "Public demo",
+ "Datos ficticios · Usa solo datos de prueba": "Fictional data · Use test data only",
+ "Reiniciar demo": "Reset demo",
+ "Demo pública · Datos ficticios": "Public demo · Fictional data",
+ "Demo · Solo datos ficticios": "Demo · Fictional data only",
+ "Demo · Los cambios se guardan solo en esta pestaña.": "Demo · Changes are saved in this tab only.",
+ "Cambios guardados solo en esta pestaña.": "Changes saved in this tab only.",
+ "Simulación: en un negocio conectado, este recordatorio llegaría a sus dispositivos.": "Simulation: in a connected business, this reminder would reach its devices.",
+ "La demo permite explorar pedidos y recibos. Los archivos se adjuntan en la versión privada del negocio.": "Explore orders and receipts in the demo. Files can be attached in the private business app.",
+ "Puedes completar la ficha y descargar su PDF de prueba. Los adjuntos están disponibles en la versión privada.": "Complete the record and download a sample PDF. Attachments are available in the private app.",
+ "Equipos ficticios. Los códigos de esta demo no autorizan dispositivos reales.": "Fictional devices. Demo codes do not authorize real devices.",
+ "Código de ejemplo. No vincula dispositivos reales.": "Sample code. It does not link real devices."
 };

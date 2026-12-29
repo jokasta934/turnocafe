@@ -129,3 +129,10 @@
     .card-footer .next-status, .card-footer .edit-order[data-edit] { font-size: 12px; }
   }
 }
+
+@media screen {
+ .public-demo-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 28px;background:#eaf0e3;border-bottom:1px solid #dce5d2;color:#355731;font-size:12px;line-height:1.6}
+ .public-demo-banner>span{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.public-demo-banner b{font-weight:700}.public-demo-banner button{border:1px solid #cddcbe;border-radius:8px;background:#ffffffa8;padding:8px 12px;min-height:40px;color:#31562d;font-size:12px;white-space:nowrap}
+ .public-demo #notification-settings,.public-demo .voice-entry{display:none}
+ @media(max-width:850px){.public-demo-banner{padding:10px 16px;gap:10px;font-size:11px}.public-demo-banner>span{display:grid;gap:1px}.public-demo-banner button{padding:8px 10px;font-size:11px}}
+}
