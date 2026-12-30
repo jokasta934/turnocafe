@@ -1,14 +1,16 @@
-# Documentación de Atempo
+# Atempo documentation
 
-| Documento | Contenido |
+[Español](es/README.md)
+
+| Document | Contents |
 | --- | --- |
-| [Presentación del proyecto](../README.md) | Problema, funciones, tecnologías y alcance actual. |
-| [Demo pública](DEMO.md) | Prueba sin cuenta, datos ficticios y aislamiento de producción. |
-| [Instalación](INSTALACION.md) | Desarrollo local y preparación de una publicación propia. |
-| [Arquitectura](ARQUITECTURA.md) | Componentes, flujo de datos y decisiones técnicas. |
-| [Operación](OPERACION.md) | Pedidos, equipos, notificaciones, pantalla e impresión. |
-| [Seguridad](../SECURITY.md) | Identidad, permisos y controles implementados. |
-| [Revisión de seguridad](REVISION-SEGURIDAD.md) | Comprobaciones ejecutadas y límites de la revisión. |
-| [Respaldos y recuperación](RESPALDOS-Y-RECUPERACION.md) | Procedimiento, formato compatible y prueba de restauración. |
+| [Project overview](../README.md) | Problem, implemented features, technology, and current scope. |
+| [Public demo](DEMO.md) | Account-free testing, fictional data, and production isolation. |
+| [Installation](INSTALLATION.md) | Local development and preparing an independent deployment. |
+| [Architecture](ARCHITECTURE.md) | Components, data flow, and technical decisions. |
+| [Operations](OPERATIONS.md) | Orders, devices, notifications, production display, and printing. |
+| [Security](../SECURITY.md) | Identity, authorization, and implemented controls. |
+| [Security review](SECURITY-REVIEW.md) | Dated checks, evidence, and review limitations. |
+| [Backups and recovery](BACKUP-AND-RECOVERY.md) | Procedures, compatible export format, and restoration testing. |
 
-Los ejemplos deben utilizar datos ficticios. Las configuraciones privadas, bases de datos, exportaciones y códigos de recuperación no forman parte de la documentación pública.
+Examples must use fictional data. Private configuration, databases, exports, and recovery codes are excluded from public documentation.

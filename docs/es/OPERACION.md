@@ -1,5 +1,7 @@
 # Flujos de uso
 
+[English](../OPERATIONS.md)
+
 ## Registrar y seguir un pedido
 
 1. En **Nuevo pedido**, elegir cliente o proveedor.

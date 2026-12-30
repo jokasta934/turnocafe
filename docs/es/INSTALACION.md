@@ -1,5 +1,7 @@
 # Instalación y desarrollo
 
+[English](../INSTALLATION.md)
+
 ## Entorno local
 
 Instalar Node.js 24 y Python 3. Python se usa para preparar y probar los respaldos; la aplicación y la API usan JavaScript.

@@ -1,5 +1,7 @@
 # Arquitectura
 
+[English](../ARCHITECTURE.md)
+
 ## Componentes
 
 | Ruta | Responsabilidad |

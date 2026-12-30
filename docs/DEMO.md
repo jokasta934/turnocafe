@@ -1,36 +1,38 @@
-# Demo pública de Atempo
+# Atempo public demo
 
-La demostración está pensada para compartir el producto con personas que todavía no tienen una cuenta. Usa clientes, establecimientos, pedidos y fichas de ARCSA ficticios.
+[Open the demo](https://atempo-demo.turno-cafe.workers.dev/?lang=en) · [Español](es/DEMO.md)
 
-## Lo que se puede probar
+The demo lets people explore Atempo without an account. It uses fictional customers, establishments, orders, and ARCSA product records.
 
-- Registrar y editar pedidos de clientes y establecimientos.
-- Marcar trabajos listos, confirmar entregas y consultar el historial.
-- Buscar y crear clientes y proveedores con códigos propios.
-- Revisar recibos, preparar su impresión y exportar los datos de prueba.
-- Completar fichas de ARCSA y descargar PDF individuales o el documento general.
-- Explorar la vista de producción y cambiar entre español e inglés.
-- Simular recordatorios y consultar equipos ficticios con códigos de ejemplo.
+## Available workflows
 
-Los cambios se guardan en `sessionStorage` de esa pestaña. Sobreviven a una recarga o un cambio de idioma; otro visitante tiene su propio estado. **Reiniciar demo** genera nuevamente los ejemplos.
+- Register and edit customer and business account orders.
+- Mark work ready, confirm delivery, and browse history.
+- Find and create customers and business accounts with distinct codes.
+- Review receipts, request printing, and export sample records.
+- Complete ARCSA records and download individual or combined PDFs.
+- Explore the production display and switch between Spanish and English.
+- Simulate reminders and review fictional devices with sample pairing codes.
 
-Las importaciones, las cargas de archivos, el micrófono y las notificaciones reales no se ejecutan en esta publicación. Los códigos de muestra no autorizan dispositivos. Usar solamente datos de prueba.
+Changes are saved in the tab's `sessionStorage`. They survive a reload or language switch; other visitors have their own state. **Reset demo** restores the sample records.
 
-## Separación respecto al negocio
+Imports, file uploads, microphone access, and real push notifications are unavailable in this deployment. Sample codes do not authorize real devices. Use test information only.
 
-La demo se publica como un Worker distinto, sin enlaces a D1, cuentas, secretos de acceso ni tareas de notificaciones. Su servidor sirve archivos estáticos y rechaza todas las rutas `/api/*`, incluso si recibe cookies o cabeceras de identidad. El adaptador del navegador resuelve los formularios usando exclusivamente su estado ficticio.
+## Separation from production
 
-El dominio distinto también separa las cookies y el almacenamiento del navegador. La cuenta del dueño y la publicación del negocio siguen requiriendo autorización. Abrir `?demo=1` en el sitio privado no habilita el modo público.
+The demo is a separate Worker without D1 bindings, accounts, authentication secrets, or notification jobs. Its server serves static files and rejects all `/api/*` routes, even when requests include cookies or identity headers. The browser adapter handles forms using fictional local state.
 
-## Desarrollo y publicación
+The separate origin also isolates cookies and browser storage. The owner's account and business deployment continue to require authorization. Opening `?demo=1` on the private site does not enable public access.
+
+## Development and deployment
 
 ```sh
 npm run check
 npm run build:demo
 ```
 
-La compilación se escribe en `.cloudflare-demo/`, fuera de Git. El punto de entrada es `worker/demo.js`; la frontera estática está en `worker/demo-handler.js` y los ejemplos y operaciones locales en `dist/public-demo.js`.
+The build is written to `.cloudflare-demo/`, outside Git. Its entry point is `worker/demo.js`; the static boundary is `worker/demo-handler.js`, and fictional records and local operations are in `dist/public-demo.js`.
 
-Crear una configuración privada de Wrangler para un Worker independiente, con `main` apuntando al archivo compilado. **No añadir bindings de base de datos, secretos, cron ni rutas del negocio** a esa configuración. Publicar con `wrangler deploy --config <configuración-demo>`.
+Create a private Wrangler configuration for an independent Worker, with `main` pointing to the compiled file. Keep database bindings, secrets, cron jobs, and business routes out of that configuration. Deploy using `wrangler deploy --config path/to/demo-config.json`.
 
-Las pruebas verifican que el servidor nunca lea bindings, que cada visitante conserve datos independientes, que los formularios validen sus entradas y que el estado pueda reiniciarse. La revisión de navegador comprueba además el recorrido completo sin solicitudes a la API del negocio.
+Tests verify that the server never reads environment bindings, visitors have independent state, form inputs are validated, and records can be reset. Browser verification also covers complete workflows without requests to the business API.

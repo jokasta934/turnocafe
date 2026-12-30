@@ -1,5 +1,7 @@
 # Revisión de seguridad de Atempo
 
+[English](../SECURITY-REVIEW.md)
+
 Fecha de comprobación: 28 de diciembre de 2026.
 Aplicación: https://atempo.turno-cafe.workers.dev/
 

@@ -1,5 +1,7 @@
 # Respaldos y recuperación de Atempo
 
+[English](../BACKUP-AND-RECOVERY.md)
+
 ## Prueba ejecutada el 28 de diciembre de 2026
 
 - Se exportó la base D1 real a una carpeta privada dentro de `.local/backups/`, excluida de Git y con permisos restringidos.

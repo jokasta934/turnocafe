@@ -1,68 +1,68 @@
-![Atempo](dist/branding/atempo-wordmark.jpg)
+<img src="dist/icons/atempo-mark-192.png" alt="Atempo" width="72" height="72">
 
-# Atempo Negocios
+# Atempo
 
-**Pedidos claros, equipos coordinados y el trabajo en orden.**
+**Clear orders. Connected teams. Organized work.**
 
-[English documentation](README.en.md)
+[Español](README.es.md) · [Public demo](https://atempo-demo.turno-cafe.workers.dev/?lang=en) · [Private application](https://atempo.turno-cafe.workers.dev/) · [Documentation](docs/README.md)
 
-Atempo es una aplicación web instalable para organizar pedidos entre recepción, producción y el dueño de un negocio. Nació de un problema real en una fábrica de café: instrucciones repartidas entre WhatsApp y cuadernos, dificultad para seguir los pedidos y poca visibilidad del trabajo pendiente.
+[![Tests and security](https://github.com/jokasta934/turnocafe/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/jokasta934/turnocafe/actions/workflows/security.yml)
 
-El proyecto reúne los pedidos en una base central y permite consultarlos desde computadora, celular, tablet y una pantalla de producción. Su implementación actual incluye el flujo de procesamiento de café; la adaptación a otros sectores se desarrolla según las necesidades de cada negocio.
+Atempo is an installable web application that organizes orders across reception, production, and the business owner's devices. It grew out of a real coffee factory's workflow: instructions scattered across WhatsApp messages and paper notebooks, missing orders, and limited visibility into pending work.
 
-[![Pruebas y seguridad](https://github.com/jokasta934/turnocafe/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/jokasta934/turnocafe/actions/workflows/security.yml)
+The app brings orders into one business workspace, accessible from computers, phones, tablets, and a production display. Its current implementation supports coffee processing and product orders. Adaptations for other industries are developed around each business's needs.
 
-[Demo pública](https://atempo-demo.turno-cafe.workers.dev/) · [Aplicación privada](https://atempo.turno-cafe.workers.dev/) · [Instalación local](docs/INSTALACION.md) · [Arquitectura](docs/ARQUITECTURA.md) · [Seguridad](SECURITY.md) · [Documentación](docs/README.md)
+> **Try it without an account:** the [public demo](https://atempo-demo.turno-cafe.workers.dev/?lang=en) uses fictional records and saves each visitor's changes in their own browser tab. Its separate server has no business database bindings. The private business application requires authorization. [How the demo works](docs/DEMO.md).
 
-> La demo se puede explorar sin cuenta y usa datos ficticios que se guardan en la pestaña de cada visitante. La aplicación del negocio requiere autorización. El repositorio no contiene credenciales ni bases de clientes. [Cómo funciona la demo](docs/DEMO.md).
+## Features
 
-## Qué resuelve
-
-| Área | Funciones implementadas |
+| Area | Implemented functionality |
 | --- | --- |
-| Pedidos de clientes | Servicios, tipos de café y variedades personalizadas, pesos por proceso, tueste, molienda, empaque y gramos por funda. |
-| Pedidos de proveedores | Flujo separado, catálogo de presentaciones, cantidades faltantes, entrega y facturas adjuntas. |
-| Idiomas | Interfaz en español e inglés, selector por equipo y etiquetas traducidas en recibos y PDF de ARCSA. |
-| Organización | Orden de llegada, búsqueda, filtros, pendientes, listos para retirar e historial de entregados. |
-| Clientes y proveedores | Directorios con códigos distintos, búsqueda, preferencias del cliente e importación CSV. |
-| Dispositivos | Dueño con cuenta propia y equipos vinculados mediante códigos temporales de un solo uso. |
-| Notificaciones | Avisos de pedidos, avances, finalización, clientes, equipos y facturas; recordatorios manuales con enlace al pedido. |
-| Pantalla de producción | Vista de televisor conectada a la base central mediante consulta periódica automática. |
-| Recibos | Enviar pedido e imprimir como acciones independientes; formato de rollo de 58/80 mm y preparación para recepción en Windows. |
-| ARCSA | Módulo exclusivo del dueño: titulares, productos, formularios, notas, fotos/PDF, captura desde móvil y exportación individual o general. |
-| Recuperación | Pedidos y facturas con eliminación recuperable; herramientas para verificar respaldos y preparar exportaciones compatibles con D1. |
+| Customer orders | Services, coffee types and custom varieties, processing weights, roast profile, grind size, packaging, and custom grams per bag. |
+| Business account orders | Separate order queue, product catalog, requested and missing quantities, delivery confirmation, and invoice attachments. |
+| Organization | Arrival-based ordering, search, filters, pending work, ready-for-pickup orders, and delivery history. |
+| Customer and business account directories | Distinct unique codes, search, customer preferences, and CSV import. |
+| Authorized devices | Owner accounts and linked devices authorized with temporary, single-use codes. |
+| Notifications | Alerts for orders, progress, completion, customers, devices, and invoices; manual reminders that open the relevant order. |
+| Production display | TV view with automatic polling of the central business database. |
+| Receipts | Separate order submission and printing actions, 58/80 mm paper layouts, and a Windows reception launcher. |
+| ARCSA workspace | Owner-only product records, holder details, checklists, custom notes, photos/PDFs, mobile camera capture, and individual or combined PDF exports. |
+| Languages | Spanish and English interface, per-device preferences, and translated receipt, ARCSA PDF, and notification labels. |
+| Recovery | Recoverable order and invoice deletion, backup verification tools, and D1-compatible attachment exports. |
 
-## Cómo funciona
+The **business account** flow represents establishments ordering products. The Spanish interface calls these records *proveedores*, matching the terminology used by the initial business.
+
+## Workflow
 
 ```mermaid
 flowchart LR
-    R[Recepción o tablet] -->|Registra el pedido| A[API de Atempo]
+    R[Reception or tablet] -->|Record order| A[Atempo API]
     A --> D[(Cloudflare D1)]
-    D -->|Consulta periódica| T[Televisor de producción]
-    A -->|Avisos Web Push| M[Equipos con notificaciones]
-    D --> O[Panel del dueño]
-    R -->|Imprimir recibo| P[Impresora de recepción]
+    D -->|Automatic polling| T[Production display]
+    A -->|Web Push alerts| M[Subscribed devices]
+    D --> O[Owner dashboard]
+    R -->|Print receipt| P[Reception printer]
 ```
 
-Recepción registra las instrucciones, confirma el pedido y, si corresponde, imprime el recibo. Producción ve los pendientes y sus indicaciones. Al terminar, el pedido pasa a listos para retirar y después al historial de entregados.
+Reception records the instructions, confirms the order, and prints a receipt when needed. Production sees pending jobs and their instructions. Completed work moves to ready for pickup, then to delivery history after handover is confirmed.
 
-Los precios se ingresan manualmente según lo acordado con el cliente. La aplicación registra importes; no procesa pagos electrónicos ni emite facturación fiscal.
+Staff enter prices manually according to the agreement with the customer. Atempo records these amounts; it does not process electronic payments or issue tax invoices.
 
-## Tecnologías
+## Technology
 
-- **JavaScript / Node.js 24:** interfaz, reglas de negocio, API, notificaciones, herramientas y pruebas.
-- **HTML y CSS:** interfaz adaptable e instalación como PWA.
-- **SQL / Cloudflare D1:** almacenamiento central, migraciones y aislamiento de datos por negocio.
-- **Python 3:** preparación de respaldos con adjuntos para su reimportación en D1.
-- **Cloudflare Workers:** publicación de la aplicación y ejecución de tareas de entrega de avisos.
-- **Better Auth:** cuentas y sesiones del dueño.
-- **Web Push y service worker:** notificaciones en dispositivos compatibles.
-- **pdf-lib y fontkit:** documentos PDF generados en el navegador.
-- **GitHub Actions y Dependabot:** comprobaciones del repositorio y seguimiento de dependencias.
+- **JavaScript / Node.js 24:** interface, business rules, API, notifications, tooling, and tests.
+- **HTML and CSS:** responsive interface and PWA installation.
+- **SQL / Cloudflare D1:** central storage, migrations, and business-level data isolation.
+- **Python 3:** preparing attachment backups for reimport into D1.
+- **Cloudflare Workers:** application hosting and background notification delivery.
+- **Better Auth:** owner accounts and sessions.
+- **Web Push and service workers:** notifications on compatible devices.
+- **pdf-lib and fontkit:** PDF generation in the browser.
+- **GitHub Actions and Dependabot alerts:** repository checks and dependency monitoring.
 
-## Ejecutar una copia local
+## Run locally
 
-Requisitos: **Node.js 24**, npm y **Python 3** para las herramientas y pruebas de respaldos.
+Requirements: **Node.js 24**, npm, and **Python 3** for backup preparation and restoration tests.
 
 ```sh
 git clone https://github.com/jokasta934/turnocafe.git
@@ -71,49 +71,52 @@ npm ci
 npm run dev
 ```
 
-Abre **http://127.0.0.1:4178**, elige **Entrar a la vista local** y configura un negocio de prueba. El servidor escucha únicamente en la propia computadora. La base local se guarda en `.local/`, fuera de Git y separada de producción.
+Open **http://127.0.0.1:4178**, choose the local preview, and configure a fictional business. The default local interface is Spanish; choose English in the language selector. The development server listens only on the local computer. Its database is stored in `.local/`, outside Git and separate from production.
 
-La vista local permite probar pedidos y formularios. Las notificaciones remotas requieren la configuración privada de producción; la impresión física depende del equipo y del controlador instalado.
+The local preview supports order and form testing. Remote notifications require private production configuration; physical printing depends on the device and installed printer driver.
 
-## Estructura
+## Project structure
 
 ```text
-├── dist/                  # Código fuente de la interfaz y recursos estáticos
-├── worker/                # API, autenticación, permisos y Web Push
-├── lib/                   # Generación de PDF
-├── drizzle/               # Migraciones SQL
-├── scripts/               # Desarrollo, compilación, seguridad y respaldos
-├── tests/                 # Pruebas funcionales, de seguridad y recuperación
-├── docs/                  # Guías y resultados de verificaciones
-├── .github/               # CI y Dependabot
-├── SECURITY.md            # Controles y límites de seguridad
-└── wrangler.example.jsonc # Ejemplo sin credenciales para Cloudflare
+├── dist/                  # Maintained interface source and static assets
+├── worker/                # API, authentication, authorization, and Web Push
+├── lib/                   # PDF generation
+├── drizzle/               # SQL migrations
+├── scripts/               # Development, builds, security, and backup tools
+├── tests/                 # Functional, security, and recovery tests
+├── docs/                  # English documentation and Spanish alternatives
+├── .github/               # CI and dependency monitoring configuration
+├── SECURITY.md            # Security controls and limitations
+└── wrangler.example.jsonc # Credential-free Cloudflare configuration example
 ```
 
-`dist/` contiene fuentes mantenidas en este proyecto. Los resultados generados `dist/server/` y `.cloudflare-build/` no se versionan. Se conserva esta estructura para mantener el flujo de compilación y publicación existente.
+`dist/` contains maintained project source. Generated directories such as `dist/server/`, `.cloudflare-build/`, and `.cloudflare-demo/` are excluded from Git. This layout preserves the existing build and deployment workflow.
 
-## Verificación
+## Validation
 
 ```sh
 npm run check
 npm run security
 npm run build
 npm run build:cloudflare
+npm run build:demo
 npm audit --audit-level=low
 ```
 
-La última verificación documentada incluye **150 pruebas aprobadas**, revisión de secretos en archivos e historial y restauración del respaldo en una base temporal de Cloudflare. El resultado de CI del commit actual puede consultarse en el enlace superior.
+The latest recorded verification includes **150 passing tests**. Separate documented checks cover secret patterns in tracked files and Git history, plus restoration of a backup into a temporary Cloudflare database. The badge above links to CI results for the current commit.
 
-La revisión cubre autorización, separación de negocios, validación en servidor, CSRF, protección del renderizado, límites, duplicados, conflictos de edición, adjuntos y recuperación. Consulta el [informe](docs/REVISION-SEGURIDAD.md) para conocer su alcance y limitaciones.
+Tests cover authorization, business isolation, server-side validation, CSRF, safe rendering, limits, duplicate submissions, edit conflicts, attachments, recovery, loading transitions, and public demo isolation. See the [security review](docs/SECURITY-REVIEW.md) for its dated scope and limitations.
 
-## Alcance actual
+## Current scope
 
-Atempo requiere conexión para consultar y guardar datos. La sincronización entre equipos usa sondeo automático, no WebSockets. La instalación es una PWA; no hay paquetes nativos publicados en tiendas.
+The private application requires connectivity to read and save records. Cross-device synchronization uses automatic polling. Installation is provided through a PWA; no native app store packages are published.
 
-La recepción de avisos y su presentación dependen de permisos, conexión y ajustes del sistema. La aplicación puede solicitar impresión, pero no confirmar que la impresora entregó papel. El módulo ARCSA organiza información y documentos; no confirma aprobaciones sanitarias.
+Notification delivery and display depend on permissions, connectivity, and operating system settings. Atempo can request printing but cannot confirm physical paper output. The ARCSA workspace organizes collected information and documents; it does not certify regulatory approval.
 
-Inventario general de repuestos, cotizaciones, cobros y reportes contables completos son posibles ampliaciones; no se presentan como funciones ya disponibles.
+General automotive inventory, quotations, payment collection, and full accounting reports are potential extensions rather than currently implemented features.
 
-## Para revisar el proyecto
+## Repository access
 
-Empieza por esta página, continúa con [Arquitectura](docs/ARQUITECTURA.md) y consulta los [flujos de uso](docs/OPERACION.md). Para comunicar un problema, describe los pasos, el comportamiento esperado y el resultado observado usando datos ficticios. No adjuntes datos de clientes, códigos de acceso ni respaldos.
+This repository is public for review. Only the owner has write access; pull requests and other contribution features are disabled. Branch and tag rules protect the original repository. Public visibility still permits downloading and creating independent copies. See [Security](SECURITY.md).
+
+To review the project, start with the [architecture](docs/ARCHITECTURE.md), explore the [public demo](https://atempo-demo.turno-cafe.workers.dev/?lang=en), and read the [operations guide](docs/OPERATIONS.md). Use fictional information when testing or sharing feedback.
