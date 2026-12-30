@@ -23,7 +23,7 @@ La aplicación registra importes manuales y no procesa pagos electrónicos. Una 
 
 Las configuraciones y copias privadas se excluyen de Git. Los secretos de producción permanecen en el servidor. No publicar archivos de `.local/`, `.env`, `.dev.vars`, configuraciones locales, copias SQL ni registros que contengan enlaces privados.
 
-GitHub Actions ejecuta pruebas, compilaciones, escaneo de secretos en archivos e historial y auditoría de dependencias. Las acciones se fijan por hash, los permisos del flujo son de lectura y Dependabot propone actualizaciones.
+GitHub Actions ejecuta pruebas, compilaciones, escaneo de secretos en archivos e historial y auditoría de dependencias. Las acciones se fijan por hash y GitHub exige referencias a un commit completo. Solo se admiten acciones de GitHub; el token del flujo es de lectura y no puede aprobar pull requests. Las alertas de dependencias están activas. Las actualizaciones del código y sus paquetes las publica la propietaria; la apertura automática de propuestas está desactivada.
 
 ## Respaldos
 
@@ -37,3 +37,19 @@ Revisión detallada y límites: [Revisión de seguridad](docs/REVISION-SEGURIDAD
 GitHub y Cloudflare deben tener verificación en dos pasos y códigos de recuperación guardados por su titular. No guardar esos códigos, QR o semillas de autenticador en el repositorio ni compartirlos en el chat. El estado de MFA se confirma en cada cuenta; no se considera activado hasta completar y verificar su configuración.
 
 Las comprobaciones automatizadas no certifican ausencia de vulnerabilidades. Las reglas del firewall, los permisos de la cuenta y las restauraciones periódicas requieren mantenimiento.
+
+## Repositorio público para consulta
+
+El repositorio conserva visibilidad pública y la cuenta propietaria es la única con permisos de escritura. Las invitaciones, colaboradores adicionales y claves de despliegue se revisan al cambiar el acceso.
+
+Las reglas activas cubren todas las ramas y etiquetas:
+
+- Crear o actualizar ramas requiere el rol de administración, que actualmente tiene únicamente la propietaria.
+- El borrado de ramas y los pushes que reescriben el historial se bloquean sin excepciones.
+- Crear etiquetas requiere administración; las etiquetas existentes no se pueden modificar ni borrar.
+- Pull requests, issues, wiki, proyectos y discusiones están desactivados.
+- Los flujos de forks requieren aprobación de la propietaria si se vuelve a habilitar la recepción de propuestas.
+
+Las reglas se gestionan en [GitHub](https://github.com/jokasta934/turnocafe/rules). No impiden que la propietaria publique commits nuevos mediante un push normal. Conceder permisos de administración a otra cuenta ampliaría las excepciones y debe revisarse expresamente.
+
+Un repositorio público permite leer, descargar y crear copias del código. Estas copias no otorgan permisos de escritura sobre el original. Mantener el código sin acceso público requiere otra política de visibilidad; compartir la demo no exige publicar el código.
