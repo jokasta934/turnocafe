@@ -2,6 +2,7 @@ const deviceFailure=(status,message)=>Object.assign(new Error(message),{status})
 const deviceRandom=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function deviceHash(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('');}
 export function deviceCookieName(env){return env.LOCAL_PREVIEW?'atempo_device_preview':'__Host-atempo_device';}
+export function hasDeviceCookie(request,env){return (request.headers.get('cookie')??'').split(';').some(part=>part.trim().startsWith(deviceCookieName(env)+'='));}
 export function deviceCookie(env,value,maxAge){return `${deviceCookieName(env)}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${env.LOCAL_PREVIEW?'':'; Secure'}`;}
 export async function readDevice(request,env){
  const name=deviceCookieName(env),part=(request.headers.get('cookie')??'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='));if(!part)return undefined;

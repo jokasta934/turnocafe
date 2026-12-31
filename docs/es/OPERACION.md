@@ -16,7 +16,7 @@ Las indicaciones se muestran directamente en la tarjeta. Los pesos por proceso y
 
 El dueño abre **Vincular dispositivos**, escribe una etiqueta reconocible y genera un código. El equipo abre Atempo y canjea ese código desde **Vincular dispositivo**. Cada código sirve una sola vez y vence a los cinco minutos.
 
-Cerrar una ventana conserva la autorización. **Cerrar sesión** desde un equipo vinculado revoca actualmente su acceso y requiere vincularlo de nuevo. Abrir otro navegador no garantiza que utilice la misma autorización local.
+Cerrar una ventana conserva la autorización. **Desvincular este dispositivo** revoca su acceso solo después de confirmarlo y requiere un código nuevo. La revocación desde el panel del dueño también requiere confirmación. Abrir otro navegador no garantiza que utilice la misma autorización local. El acceso de los equipos se valida independientemente de la sesión del dueño.
 
 ## Notificaciones
 

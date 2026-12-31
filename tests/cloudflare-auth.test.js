@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/cloudflare.js';
 import {localDatabase} from '../scripts/sqlite-d1.mjs';
-import {deviceHash} from '../worker/devices.js';
+import {deviceHash,deviceCookie} from '../worker/devices.js';
 const origin='https://atempo.example.test',password='Prueba privada 27 cafe';
 async function setup(t){
  const DB=localDatabase();t.after(()=>DB.close());const token='b'.repeat(64),businessId=crypto.randomUUID();
@@ -12,6 +12,21 @@ async function setup(t){
  return {DB,call,env,token,entry};
 }
 const cookieOf=response=>response.headers.get('Set-Cookie')?.split(';')[0];
+test('equipos no dependen de la sesión del dueño; tokens revocados o inválidos siguen bloqueados',async t=>{
+ const {call,env,DB}=await setup(t),businessId=crypto.randomUUID(),id=crypto.randomUUID(),token='d'.repeat(64);
+ await DB.prepare('INSERT INTO tc_businesses(id,owner_id,name,created_at,updated_at) VALUES(?,?,?,?,?)').bind(businessId,'device-test-owner','Negocio de prueba',new Date().toISOString(),new Date().toISOString()).run();
+ await DB.prepare('INSERT INTO tc_devices(id,business_id,label,token_hash,expires_at,created_at) VALUES(?,?,?,?,?,?)').bind(id,businessId,'Equipo de prueba',await deviceHash(token),Date.now()+86400000,new Date().toISOString()).run();
+ // Simulate unavailable owner-session configuration without disabling device validation.
+ delete env.BETTER_AUTH_SECRET;
+ const cookie=deviceCookie({},token,86400).split(';')[0];
+ const response=await call('/api/bootstrap','GET',undefined,cookie+'; better-auth.session_token=obsolete');
+ assert.equal(response.status,200);assert.equal((await response.json()).user.role,'reception');
+ assert.equal((await call('/api/devices','GET',undefined,cookie)).status,403);
+ assert.equal((await call('/api/bootstrap')).status,503);
+ await DB.prepare('UPDATE tc_devices SET revoked=1 WHERE id=?').bind(id).run();
+ assert.equal((await call('/api/bootstrap','GET',undefined,cookie)).status,401);
+ for(const value of ['invalid','e'.repeat(64),''])assert.equal((await call('/api/bootstrap','GET',undefined,'__Host-atempo_device='+value,{'oai-authenticated-user-id':'device-test-owner','oai-authenticated-user-email':'owner@example.test'})).status,401);
+});
 test('activación, contraseña propia, sesión segura, pedidos y cierre sin ChatGPT en D1',async t=>{
  const {call,token,DB}=await setup(t);
  assert.equal((await call('/api/access/activate','POST',{token,password,email:'intruso@example.test',businessId:'intruso'})).status,200);

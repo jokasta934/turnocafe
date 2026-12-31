@@ -1,5 +1,9 @@
 // UI labels only. Customer-entered values are kept unchanged.
 export const english={
+ "¿Desvincular este dispositivo?": "Unlink this device?",
+ "Este equipo perderá el acceso y necesitará un nuevo código del dueño. Para salir sin desvincularlo, solo cierra la aplicación.": "This device will lose access and need a new code from the owner. To leave without unlinking it, just close the app.",
+ "¿Revocar el acceso de este equipo?": "Revoke access for this device?",
+ "El equipo «{0}» perderá el acceso. Solo podrá volver con un nuevo código.": "Device ‘{0}’ will lose access. A new code will be required to reconnect.",
  "Atempo · Panel del dueño": "Atempo · Owner dashboard",
  "Iniciando Atempo…": "Starting Atempo…",
  "Volver a intentar": "Try again",

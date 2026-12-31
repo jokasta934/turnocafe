@@ -16,7 +16,7 @@ Instructions are visible on each card. Processing weights and agreed prices can 
 
 The owner opens **Link devices**, enters a recognizable label, and generates a code. The new device opens Atempo and redeems it through **Link device**. Each code is single-use and expires after five minutes.
 
-Closing a window preserves authorization. **Sign out** on a linked device currently revokes access and requires linking again. A different browser may not share the same local authorization.
+Closing a window preserves authorization. **Unlink this device** revokes access only after confirmation and requires linking again. Owner-initiated revocation also requires confirmation. A different browser may not share the same local authorization. Linked-device access is validated independently of owner sessions.
 
 ## Notifications
 

@@ -1,6 +1,7 @@
 import legacyWorker from '../dist/server/index.js';
 import {createAtempoAuth} from './auth.js';
 import {handleAccess} from './access.js';
+import {hasDeviceCookie} from './devices.js';
 import {deliverActivityPush,handlePushApi,deliverPendingPush,deliverDeviceLinkedPush,deliverCustomerPush,deliverOrderUpdatePush} from './push.js';
 export default {
  async fetch(request,env,ctx){
@@ -10,7 +11,9 @@ export default {
   // A public Workers endpoint cannot trust Sites identity headers. Always erase
   // supplied values, then inject identity only after validating an Atempo session.
   const headers=new Headers(request.headers);headers.delete('oai-authenticated-user-id');headers.delete('oai-authenticated-user-email');
-  if(path.startsWith('/api/')&&!['/api/devices/redeem','/api/devices/logout'].includes(path)){
+  // Device credentials are validated by the API independently of owner sessions.
+  // Even an invalid device cookie must reach that validation, never owner fallback.
+  if(path.startsWith('/api/')&&!['/api/devices/redeem','/api/devices/logout'].includes(path)&&!hasDeviceCookie(request,{})){
    try{
     const session=await createAtempoAuth(env).api.getSession({headers});
     if(session){headers.set('oai-authenticated-user-id','atempo:'+session.user.id);headers.set('oai-authenticated-user-email',session.user.email);}
